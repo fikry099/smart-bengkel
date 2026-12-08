@@ -463,7 +463,7 @@ export const WorkshopDetailPage: React.FC = () => {
             type="button"
             onClick={() =>
               returnStage === 'history'
-                ? navigate('/admin/workshop/history')
+                ? navigate('/admin/history')
                 : navigate(`/admin/workshop?stage=${returnStage}`)
             }
             className="p-2 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-xl transition shadow-2xs flex items-center justify-center group cursor-pointer"

@@ -73,3 +73,26 @@ export default defineConfig([
 ])
 
 ```
+
+## Progressive Web App
+
+Frontend AUTOBAS dapat diinstal dari browser yang mendukung PWA. Build dan jalankan
+preview untuk memverifikasi service worker:
+
+```bash
+npm run build
+npm run preview
+```
+
+PWA bisa diinstal melalui HTTPS (atau `localhost` saat pengembangan). Di iPhone/iPad,
+gunakan menu **Bagikan → Tambahkan ke Layar Utama**. Perubahan versi meminta konfirmasi
+sebelum aplikasi dimuat ulang agar pekerjaan yang sedang berlangsung tidak langsung
+terganggu.
+
+Di Chrome desktop, browser akan menampilkan opsi **Install AUTOBAS** di area address bar
+atau menu browser jika aplikasi memenuhi syarat instalasi dan belum terpasang. Service
+worker development juga diaktifkan agar opsi tersebut dapat diuji dengan `npm run dev`.
+
+Service worker menyimpan aset frontend untuk mempercepat pemuatan aplikasi. Respons API
+tidak disimpan dalam cache; fitur yang memerlukan backend, termasuk transaksi, tetap
+membutuhkan koneksi jaringan.

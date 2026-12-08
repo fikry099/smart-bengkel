@@ -36,6 +36,7 @@ export const WorkshopProcessStepper: React.FC<WorkshopProcessStepperProps> = ({
     : isCancelled
       ? 'Dibatalkan'
       : getWorkshopStage(currentStage).label;
+  const isViewingDifferentStage = Boolean(viewedStage && (isTerminal || viewedStage !== currentStage));
 
   const openPreviousStage = (stageId: WorkshopWorkflowStageId) => {
     const query = `stage=${returnStage || currentStage}&viewStage=${stageId}`;
@@ -59,8 +60,10 @@ export const WorkshopProcessStepper: React.FC<WorkshopProcessStepperProps> = ({
     <section className="space-y-3 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-2xs">
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-xs font-black uppercase tracking-wide text-slate-800">Alur Proses Servis</h2>
-        <span className="text-[10px] font-semibold text-slate-500">
-          Tahap aktual: {currentStageLabel}
+        <span className={`text-[10px] font-bold ${isViewingDifferentStage ? 'text-blue-700' : 'text-slate-500'}`}>
+          {isViewingDifferentStage && viewedStage
+            ? `Tahap dibuka: ${getWorkshopStage(viewedStage).label}`
+            : `Tahap aktual: ${currentStageLabel}`}
         </span>
       </div>
 
@@ -77,7 +80,7 @@ export const WorkshopProcessStepper: React.FC<WorkshopProcessStepperProps> = ({
                 type="button"
                 disabled={!isPrevious}
                 onClick={() => openPreviousStage(stageId)}
-                aria-current={isCurrent ? 'step' : undefined}
+                aria-current={isCurrent || isViewed ? 'step' : undefined}
                 aria-label={`${isPrevious ? 'Lihat' : 'Tahap'} ${stage.label}${isViewed ? ', sedang dilihat' : ''}`}
                 className="group flex min-w-0 flex-1 flex-col items-center gap-1.5 text-center disabled:cursor-default enabled:cursor-pointer"
               >
@@ -106,7 +109,10 @@ export const WorkshopProcessStepper: React.FC<WorkshopProcessStepperProps> = ({
                   {stage.label}
                 </span>
                 {isViewed && (
-                  <span className="text-[8px] font-bold uppercase tracking-wide text-blue-600">Dilihat</span>
+                  <span className="flex items-center gap-0.5 text-[8px] font-bold uppercase tracking-wide text-blue-700">
+                    <Eye aria-hidden="true" className="h-2.5 w-2.5" />
+                    Sedang Dilihat
+                  </span>
                 )}
               </button>
 
@@ -125,10 +131,10 @@ export const WorkshopProcessStepper: React.FC<WorkshopProcessStepperProps> = ({
 
       {viewedStage && (viewedStage !== currentStage || isTerminal) && (
         <div className="flex items-start gap-2 rounded-xl border border-blue-100 bg-blue-50/80 px-3 py-2 text-[10px] leading-relaxed text-blue-900">
-          <Eye className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          <Eye className="mt-0.5 h-3.5 w-3.5 shrink-0 text-blue-600" />
           <p>
-            Sedang melihat tahap {getWorkshopStage(viewedStage).label}. Ini hanya tampilan baca-saja; status order
-            tetap {currentStageLabel}.
+            <strong>Anda sedang melihat tahap {getWorkshopStage(viewedStage).label}.</strong> Tampilan ini hanya
+            baca-saja; status order tetap {currentStageLabel}.
           </p>
         </div>
       )}

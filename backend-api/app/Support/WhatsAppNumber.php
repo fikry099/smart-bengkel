@@ -25,7 +25,7 @@ class WhatsAppNumber
         return $digits;
     }
 
-    public static function findCustomer(string $number): ?Customer
+    public static function aliases(string $number): array
     {
         $normalized = self::normalize($number);
         $aliases = [$normalized];
@@ -36,7 +36,14 @@ class WhatsAppNumber
             $aliases[] = $localNumber;
         }
 
-        foreach (array_unique($aliases) as $alias) {
+        return array_values(array_unique($aliases));
+    }
+
+    public static function findCustomer(string $number): ?Customer
+    {
+        $normalized = self::normalize($number);
+
+        foreach (self::aliases($normalized) as $alias) {
             $customer = Customer::where('whatsapp_number', $alias)->first();
 
             if ($customer) {

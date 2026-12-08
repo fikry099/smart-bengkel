@@ -73,6 +73,39 @@ class FinanceReportTest extends TestCase
             ->assertJsonCount(1, 'expenses');
     }
 
+    public function test_report_paginates_expenses_and_paid_orders_independently(): void
+    {
+        Sanctum::actingAs(User::factory()->create());
+
+        foreach (range(1, 25) as $number) {
+            ServiceOrder::create([
+                'order_code' => "PAGINATED-ORDER-{$number}",
+                'plate_number' => "AB {$number} CD",
+                'initial_complaint' => 'Servis',
+                'status' => 'COMPLETED',
+                'total_amount' => 100000,
+                'payment_method' => 'CASH',
+                'amount_received' => 100000,
+                'paid_at' => now()->subMinutes($number),
+            ]);
+            Expense::create([
+                'title' => "Pengeluaran {$number}",
+                'amount' => $number * 1000,
+                'expense_date' => now()->subDays($number)->toDateString(),
+            ]);
+        }
+
+        $this->getJson('/api/finance/report?expenses_page=2&expenses_per_page=10&payments_page=3&payments_per_page=5')
+            ->assertOk()
+            ->assertJsonCount(10, 'expenses')
+            ->assertJsonCount(5, 'payments')
+            ->assertJsonPath('expenses_pagination.current_page', 2)
+            ->assertJsonPath('expenses_pagination.total', 25)
+            ->assertJsonPath('payments_pagination.current_page', 3)
+            ->assertJsonPath('payments_pagination.per_page', 5)
+            ->assertJsonPath('payments_pagination.total', 25);
+    }
+
     public function test_admin_can_record_an_expense_and_invalid_amount_is_rejected(): void
     {
         Sanctum::actingAs(User::factory()->create());

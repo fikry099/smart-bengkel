@@ -126,11 +126,13 @@ export const LoginPage: React.FC = () => {
             <ArrowLeft className="w-4 h-4" /> Halaman Utama
           </a>
 
-          <img 
-            src="/BASnobg.png" 
-            alt="Bekti Auto Solution Logo" 
-            className="h-10 w-auto object-contain"
-          />
+          <div className="relative h-12 w-24 overflow-hidden">
+            <img
+              src="/BAS-icon.png"
+              alt="Bekti Auto Solution Logo"
+              className="absolute left-1/2 top-1/2 h-24 w-24 max-w-none -translate-x-1/2 -translate-y-1/2 object-contain"
+            />
+          </div>
         </div>
 
         <div className="w-full max-w-md mx-auto space-y-6 my-auto">

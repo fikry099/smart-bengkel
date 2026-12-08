@@ -4,7 +4,7 @@ const createApiClient = (
   tokenKey: 'token' | 'customer_token',
   userKey: 'user' | 'customer_user',
   protectedPath: '/admin' | '/customer',
-  loginPath: '/login-admin' | '/auth',
+  loginPath: '/auth-admin' | '/auth',
 ) => {
   const client = axios.create({
     baseURL: 'http://localhost:8000/api',
@@ -43,7 +43,7 @@ const createApiClient = (
   return client;
 };
 
-const API = createApiClient('token', 'user', '/admin', '/login-admin');
+const API = createApiClient('token', 'user', '/admin', '/auth-admin');
 export const CustomerAPI = createApiClient('customer_token', 'customer_user', '/customer', '/auth');
 
 export default API;

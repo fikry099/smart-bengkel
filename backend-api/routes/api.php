@@ -42,6 +42,7 @@ Route::middleware(['auth:sanctum', 'admin'])->group(function () {
 
     // Modul Service Workshop
     Route::get('/workshop/orders', [WorkshopController::class, 'index']);
+    Route::get('/workshop/orders/history', [WorkshopController::class, 'history']);
     Route::get('/workshop/orders/{id}', [WorkshopController::class, 'show']);
     Route::post('/workshop/orders/{id}/items', [WorkshopController::class, 'addItem']);
     Route::put('/workshop/orders/{id}/items/{itemId}', [WorkshopController::class, 'updateItem']);
@@ -70,11 +71,16 @@ Route::middleware(['auth:sanctum', 'admin'])->group(function () {
 
 /*
 |--------------------------------------------------------------------------
-| Customer Portal Routes (Read-only)
+| Customer Portal Routes
 |--------------------------------------------------------------------------
 */
 Route::middleware(['auth:sanctum', 'customer'])->group(function () {
     Route::get('/customer/profile', [CustomerPortalController::class, 'getProfile']);
-    Route::get('/customer/active-service', [CustomerPortalController::class, 'getActiveService']);
+    Route::put('/customer/profile', [CustomerPortalController::class, 'updateProfile'])->middleware('throttle:5,1');
+    Route::post('/customer/profile/phone-change-otp', [CustomerPortalController::class, 'requestPhoneChangeOtp'])
+        ->middleware('throttle:3,10');
+    Route::post('/customer/vehicles', [CustomerPortalController::class, 'storeVehicle']);
+    Route::put('/customer/vehicles/{vehicleId}', [CustomerPortalController::class, 'updateVehicle']);
+    Route::get('/customer/active-service', [CustomerPortalController::class, 'getActiveServices']);
     Route::get('/customer/history', [CustomerPortalController::class, 'getHistory']);
 });

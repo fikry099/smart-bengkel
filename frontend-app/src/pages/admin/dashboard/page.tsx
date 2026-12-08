@@ -4,10 +4,14 @@ import { isAxiosError } from 'axios';
 import {
   ArrowRight,
   ArrowUpRight,
+  Car,
   CheckCircle2,
   FilterX,
+  Package,
   Plus,
   RefreshCw,
+  Wallet,
+  Wrench,
 } from 'lucide-react';
 import {
   Area,
@@ -71,6 +75,8 @@ interface KpiItem {
   label: string;
   value: string;
   subtext: string;
+  icon: React.ReactNode;
+  iconBgClass: string;
   highlight?: 'warning' | 'positive';
   onClick?: () => void;
 }
@@ -157,7 +163,6 @@ const loadDashboardInventory = async (): Promise<DashboardInventory> => {
           (product) => product.type === 'sparepart' && product.stock <= product.minStock
         ).length
       : toNumberValue(stats.low_stock_count);
-
   return { products, lowStockCount };
 };
 
@@ -275,9 +280,9 @@ const CustomChartTooltip = ({ active, payload, mode }: any) => {
   const data: DashboardDay = payload[0].payload;
 
   return (
-    <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 shadow-lg">
+    <div className="rounded-xl border border-slate-200/90 bg-white px-3 py-2 shadow-lg">
       <p className="text-[11px] font-medium text-slate-500">{data.dateLabel}</p>
-      <p className="mt-0.5 text-sm font-semibold text-slate-900">
+      <p className="mt-0.5 text-sm font-bold text-slate-900">
         {mode === 'revenue' ? formatCurrency(data.revenue) : `${data.checkIns} unit`}
       </p>
     </div>
@@ -388,10 +393,9 @@ export const DashboardPage: React.FC = () => {
       (products ?? [])
         .filter((product) => product.type === 'sparepart' && product.stock <= product.minStock)
         .sort((left, right) => left.stock - right.stock || left.name.localeCompare(right.name))
-        .slice(0, 6),
+        .slice(0, 10),
     [products]
   );
-
   const stageRows = WORKSHOP_STAGES.filter((stage) => !['all', 'history'].includes(stage.id));
   const getStageCount = (statuses: string[]) =>
     orders?.filter((order) => statuses.includes(order.status)).length ?? null;
@@ -456,18 +460,24 @@ export const DashboardPage: React.FC = () => {
       label: 'Kedatangan Hari Ini',
       value: loading ? '…' : todayCheckIns === null ? '—' : `${todayCheckIns} unit`,
       subtext: 'Check-in masuk hari ini',
+      icon: <Car className="h-5 w-5 text-blue-600" />,
+      iconBgClass: 'bg-blue-50',
       onClick: () => navigate('/admin/workshop?stage=diagnosis'),
     },
     {
       label: 'Sedang Dikerjakan',
       value: loading ? '…' : servicesInProgress === null ? '—' : `${servicesInProgress} unit`,
       subtext: 'Dalam proses servis',
+      icon: <Wrench className="h-5 w-5 text-indigo-600" />,
+      iconBgClass: 'bg-indigo-50',
       onClick: () => navigate('/admin/workshop?stage=in_progress'),
     },
     {
       label: 'Stok Perlu Dicek',
       value: loading ? '…' : lowStockCount === null ? '—' : `${lowStockCount} item`,
       subtext: 'Di bawah batas minimum',
+      icon: <Package className="h-5 w-5 text-amber-600" />,
+      iconBgClass: 'bg-amber-50',
       highlight: lowStockCount && lowStockCount > 0 ? 'warning' : undefined,
       onClick: () => navigate('/admin/inventory'),
     },
@@ -475,6 +485,8 @@ export const DashboardPage: React.FC = () => {
       label: 'Pendapatan Hari Ini',
       value: loading ? '…' : todayRevenue === null ? '—' : formatCurrency(todayRevenue),
       subtext: 'Transaksi selesai & lunas',
+      icon: <Wallet className="h-5 w-5 text-emerald-600" />,
+      iconBgClass: 'bg-emerald-50',
       highlight: 'positive',
       onClick: () => navigate('/admin/finance'),
     },
@@ -492,7 +504,7 @@ export const DashboardPage: React.FC = () => {
       {/* 1. PAGE HEADER BERSIH */}
       <header className="flex flex-col gap-4 border-b border-slate-200 pb-5 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
+          <h1 className="text-2xl font-black tracking-tight text-slate-900">
             Ringkasan Operasional
           </h1>
           <p className="mt-1 text-xs text-slate-500">
@@ -514,7 +526,7 @@ export const DashboardPage: React.FC = () => {
             type="button"
             onClick={() => void fetchDashboardData()}
             disabled={loading}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white px-3 py-2 text-xs font-bold text-slate-700 shadow-xs transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
             Muat Ulang
@@ -522,7 +534,7 @@ export const DashboardPage: React.FC = () => {
           <button
             type="button"
             onClick={() => navigate('/admin/dashboard')}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-red-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-red-700"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-red-600 px-3.5 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-red-700"
           >
             <Plus className="h-4 w-4" />
             Check-in Unit
@@ -533,43 +545,51 @@ export const DashboardPage: React.FC = () => {
       {/* 2. KPI SUMMARY STRIP */}
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {kpiItems.map((item) => (
-          <div
+          <button
+            type="button"
             key={item.label}
             onClick={item.onClick}
-            className="group cursor-pointer rounded-xl border border-slate-200 bg-white p-5 transition hover:border-slate-300"
+            className="group relative w-full cursor-pointer overflow-hidden rounded-2xl border border-slate-200/90 bg-white p-5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/30"
           >
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-slate-500">{item.label}</span>
-              <ArrowUpRight className="h-3.5 w-3.5 text-slate-300 transition group-hover:text-slate-600" />
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <span className="text-[11px] font-bold text-slate-500">{item.label}</span>
+                <p
+                  className={`mt-2 text-2xl font-black tracking-tight ${
+                    item.highlight === 'warning'
+                      ? 'text-amber-600'
+                      : item.highlight === 'positive'
+                      ? 'text-emerald-700'
+                      : 'text-slate-900'
+                  }`}
+                >
+                  {item.value}
+                </p>
+              </div>
+              <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl ${item.iconBgClass}`}>
+                {item.icon}
+              </span>
             </div>
-            <p
-              className={`mt-2 text-2xl font-bold tracking-tight ${
-                item.highlight === 'warning'
-                  ? 'text-amber-600'
-                  : item.highlight === 'positive'
-                  ? 'text-slate-900'
-                  : 'text-slate-900'
-              }`}
-            >
-              {item.value}
-            </p>
-            <p className="mt-1 text-[11px] text-slate-400">{item.subtext}</p>
-          </div>
+            <div className="mt-2 flex items-center justify-between gap-2">
+              <p className="text-[11px] text-slate-400">{item.subtext}</p>
+              <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-slate-300 transition group-hover:text-slate-600" />
+            </div>
+          </button>
         ))}
       </section>
 
       {/* 3. GRAFIK TREN (7 KOLOM) & STATUS PENANGANAN (5 KOLOM) */}
       <section className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         {/* GRAFIK PENDAPATAN / CHECK-IN */}
-        <article className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-5 lg:col-span-7">
+        <article className="flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs lg:col-span-7">
           <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
             <div>
-              <h2 className="text-sm font-semibold text-slate-900">
+              <h2 className="text-sm font-bold text-slate-900">
                 {activeMetricTab === 'revenue' ? 'Tren Pendapatan' : 'Tren Kedatangan Unit'}
               </h2>
               <p className="mt-0.5 text-xs text-slate-500">
                 Total {chartRange} hari terakhir:{' '}
-                <span className="font-semibold text-slate-800">
+                <span className="font-bold text-slate-800">
                   {activeMetricTab === 'revenue'
                     ? formatCurrency(periodTotalRevenue)
                     : `${periodTotalCheckIns} unit`}
@@ -578,13 +598,13 @@ export const DashboardPage: React.FC = () => {
             </div>
 
             <div className="flex items-center gap-2">
-              <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+              <div className="inline-flex rounded-xl border border-slate-200/90 bg-[#F4F5F3] p-0.5">
                 <button
                   type="button"
                   onClick={() => setActiveMetricTab('revenue')}
-                  className={`cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium transition ${
+                  className={`cursor-pointer rounded-lg px-2.5 py-1 text-xs font-bold transition ${
                     activeMetricTab === 'revenue'
-                      ? 'bg-white text-slate-900 shadow-2xs'
+                      ? 'bg-white text-slate-900 shadow-xs'
                       : 'text-slate-500 hover:text-slate-800'
                   }`}
                 >
@@ -593,9 +613,9 @@ export const DashboardPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setActiveMetricTab('check-in')}
-                  className={`cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium transition ${
+                  className={`cursor-pointer rounded-lg px-2.5 py-1 text-xs font-bold transition ${
                     activeMetricTab === 'check-in'
-                      ? 'bg-white text-slate-900 shadow-2xs'
+                      ? 'bg-white text-slate-900 shadow-xs'
                       : 'text-slate-500 hover:text-slate-800'
                   }`}
                 >
@@ -603,15 +623,15 @@ export const DashboardPage: React.FC = () => {
                 </button>
               </div>
 
-              <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+              <div className="inline-flex rounded-xl border border-slate-200/90 bg-[#F4F5F3] p-0.5">
                 {([7, 14, 30] as const).map((range) => (
                   <button
                     key={range}
                     type="button"
                     onClick={() => selectChartRange(range)}
-                    className={`cursor-pointer rounded-md px-2 py-1 text-xs font-medium transition ${
+                    className={`cursor-pointer rounded-lg px-2 py-1 text-[11px] font-bold transition ${
                       chartRange === range
-                        ? 'bg-white text-slate-900 shadow-2xs'
+                        ? 'bg-white text-slate-900 shadow-xs'
                         : 'text-slate-500 hover:text-slate-800'
                     }`}
                   >
@@ -629,17 +649,33 @@ export const DashboardPage: React.FC = () => {
               Memuat grafik…
             </div>
           ) : (
-            <div className="h-60 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                {activeMetricTab === 'revenue' ? (
+            (activeMetricTab === 'revenue' ? periodTotalRevenue : periodTotalCheckIns) === 0 ? (
+              <div className="flex h-60 flex-col items-center justify-center rounded-xl bg-slate-50/70 px-6 text-center">
+                <span className="grid h-11 w-11 place-items-center rounded-xl bg-white text-slate-400 shadow-xs">
+                  {activeMetricTab === 'revenue' ? (
+                    <Wallet className="h-5 w-5" />
+                  ) : (
+                    <Car className="h-5 w-5" />
+                  )}
+                </span>
+                <p className="mt-3 text-xs font-bold text-slate-700">
+                  Belum ada {activeMetricTab === 'revenue' ? 'pendapatan' : 'check-in'} pada periode ini
+                </p>
+                <p className="mt-1 max-w-sm text-[11px] text-slate-400">
+                  Data tren akan muncul di sini setelah ada aktivitas baru.
+                </p>
+              </div>
+            ) : (
+              <div className="h-60 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  {activeMetricTab === 'revenue' ? (
                   <AreaChart
                     data={trendDays}
                     margin={{ top: 8, right: 8, left: -16, bottom: 0 }}
                     onClick={(state) => {
-                      if (state?.activePayload?.[0]) {
-                        const clickedDay: DashboardDay = state.activePayload[0].payload;
-                        selectChartDay(clickedDay.key, 'revenue');
-                      }
+                      const index = state.activeTooltipIndex;
+                      const clickedDay = typeof index === 'number' ? trendDays[index] : undefined;
+                      if (clickedDay) selectChartDay(clickedDay.key, 'revenue');
                     }}
                   >
                     <defs>
@@ -686,10 +722,9 @@ export const DashboardPage: React.FC = () => {
                     data={trendDays}
                     margin={{ top: 8, right: 8, left: -24, bottom: 0 }}
                     onClick={(state) => {
-                      if (state?.activePayload?.[0]) {
-                        const clickedDay: DashboardDay = state.activePayload[0].payload;
-                        selectChartDay(clickedDay.key, 'check-in');
-                      }
+                      const index = state.activeTooltipIndex;
+                      const clickedDay = typeof index === 'number' ? trendDays[index] : undefined;
+                      if (clickedDay) selectChartDay(clickedDay.key, 'check-in');
                     }}
                   >
                     <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
@@ -728,21 +763,22 @@ export const DashboardPage: React.FC = () => {
                       ))}
                     </Bar>
                   </BarChart>
-                )}
-              </ResponsiveContainer>
-            </div>
+                  )}
+                </ResponsiveContainer>
+              </div>
+            )
           )}
         </article>
 
         {/* STATUS PENANGANAN */}
-        <article className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-5 lg:col-span-5">
+        <article className="flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs lg:col-span-5">
           <div>
             <div className="flex items-center justify-between">
               <div>
-                <h2 className="text-sm font-semibold text-slate-900">Status Penanganan</h2>
+                <h2 className="text-sm font-bold text-slate-900">Status Penanganan</h2>
                 <p className="mt-0.5 text-xs text-slate-500">Order aktif di workshop</p>
               </div>
-              <span className="text-xs font-semibold text-slate-500">{statusTotal} unit</span>
+              <span className="text-xs font-bold text-slate-500">{statusTotal} unit</span>
             </div>
 
             {ordersError ? (
@@ -794,7 +830,7 @@ export const DashboardPage: React.FC = () => {
                     </PieChart>
                   </ResponsiveContainer>
                   <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-                    <span className="text-xl font-bold text-slate-900">{visibleStatusTotal}</span>
+                    <span className="text-xl font-black text-slate-900">{visibleStatusTotal}</span>
                     <span className="text-[11px] text-slate-400">Aktif</span>
                   </div>
                 </div>
@@ -819,9 +855,9 @@ export const DashboardPage: React.FC = () => {
                             className="h-2 w-2 shrink-0 rounded-full"
                             style={{ backgroundColor: stage.color }}
                           />
-                          <span className="truncate font-medium">{stage.label}</span>
+                          <span className="truncate font-semibold">{stage.label}</span>
                         </span>
-                        <span className="shrink-0 font-medium text-slate-900">
+                        <span className="shrink-0 font-bold text-slate-900">
                           {stage.count}{' '}
                           <span className="text-[11px] text-slate-400">({percentage}%)</span>
                         </span>
@@ -837,7 +873,7 @@ export const DashboardPage: React.FC = () => {
             <button
               type="button"
               onClick={() => navigate('/admin/workshop?stage=diagnosis')}
-              className="inline-flex w-full cursor-pointer items-center justify-between text-xs font-medium text-slate-600 transition hover:text-slate-900"
+              className="inline-flex w-full cursor-pointer items-center justify-between text-xs font-bold text-slate-600 transition hover:text-slate-900"
             >
               <span>Lihat antrean service workshop</span>
               <ArrowRight className="h-3.5 w-3.5" />
@@ -849,10 +885,10 @@ export const DashboardPage: React.FC = () => {
       {/* 4. ORDER TERBARU (8 KOLOM) & STOK PERLU DICEK (4 KOLOM) */}
       <section className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         {/* TABEL ORDER TERBARU */}
-        <article className="min-w-0 rounded-xl border border-slate-200 bg-white p-5 lg:col-span-8">
+        <article className="min-w-0 rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs lg:col-span-8">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="text-sm font-semibold text-slate-900">Order Terbaru</h2>
+              <h2 className="text-sm font-bold text-slate-900">Order Terbaru</h2>
               <p className="mt-0.5 text-xs text-slate-500">
                 {selectedChartDateLabel
                   ? selectedChartSource === 'revenue'
@@ -870,7 +906,7 @@ export const DashboardPage: React.FC = () => {
                     setSelectedChartDay(null);
                     setSelectedChartSource(null);
                   }}
-                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700 transition hover:bg-slate-200"
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-700 transition hover:bg-slate-200"
                 >
                   <FilterX className="h-3 w-3" />
                   Hapus filter ({selectedChartDateLabel})
@@ -879,7 +915,7 @@ export const DashboardPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => navigate('/admin/workshop?stage=all')}
-                className="inline-flex cursor-pointer items-center gap-1 text-xs font-medium text-slate-600 transition hover:text-slate-900"
+                className="inline-flex cursor-pointer items-center gap-1 text-xs font-bold text-slate-600 transition hover:text-slate-900"
               >
                 Semua order
                 <ArrowRight className="h-3.5 w-3.5" />
@@ -890,7 +926,7 @@ export const DashboardPage: React.FC = () => {
           <div className="overflow-x-auto">
             <table className="w-full min-w-[560px] text-left text-xs">
               <thead>
-                <tr className="border-b border-slate-100 text-[11px] font-medium text-slate-400">
+                <tr className="border-b border-slate-100 bg-[#F4F5F3] text-[11px] font-bold text-slate-600">
                   <th className="py-2.5 pr-3">No. Polisi</th>
                   <th className="px-3 py-2.5">Pelanggan</th>
                   <th className="px-3 py-2.5">Masuk</th>
@@ -915,22 +951,22 @@ export const DashboardPage: React.FC = () => {
                     <tr
                       key={order.id}
                       onClick={() => openOrder(order)}
-                      className="group cursor-pointer transition hover:bg-slate-50"
+                      className="group cursor-pointer transition hover:bg-red-50/30"
                     >
                       <td className="py-3 pr-3">
-                        <span className="block font-semibold text-slate-900 group-hover:text-red-600">
+                        <span className="block font-black text-slate-900 group-hover:text-red-600">
                           {order.plateNumber || '-'}
                         </span>
                         <span className="text-[11px] text-slate-400">{order.orderCode || '-'}</span>
                       </td>
                       <td className="px-3 py-3">
-                        <span className="block font-medium text-slate-800">{order.customerName}</span>
+                        <span className="block font-bold text-slate-800">{order.customerName}</span>
                         <span className="text-[11px] text-slate-500">{order.vehicleModel}</span>
                       </td>
                       <td className="px-3 py-3 text-slate-500">{formatDateTime(order.createdAt)}</td>
                       <td className="py-3 pl-3 text-right">
                         <span
-                          className={`inline-flex rounded-md px-2 py-0.5 text-[11px] font-medium ${getStatusBadgeClass(
+                          className={`inline-flex rounded-lg px-2 py-0.5 text-[11px] font-bold ${getStatusBadgeClass(
                             order.status
                           )}`}
                         >
@@ -956,15 +992,15 @@ export const DashboardPage: React.FC = () => {
         </article>
 
         {/* STOK PERLU DICEK */}
-        <article className="flex min-w-0 flex-col justify-between rounded-xl border border-slate-200 bg-white p-5 lg:col-span-4">
+        <article className="flex min-w-0 flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs lg:col-span-4">
           <div>
             <div className="mb-4 flex items-center justify-between">
               <div>
-                <h2 className="text-sm font-semibold text-slate-900">Stok Perlu Dicek</h2>
+                <h2 className="text-sm font-bold text-slate-900">Stok Perlu Dicek</h2>
                 <p className="mt-0.5 text-xs text-slate-500">Di bawah batas minimum</p>
               </div>
               {lowStockCount !== null && lowStockCount > 0 && (
-                <span className="rounded-md bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-700">
+                <span className="rounded-lg bg-amber-50 px-2 py-0.5 text-xs font-bold text-amber-700">
                   {lowStockCount}
                 </span>
               )}
@@ -985,11 +1021,11 @@ export const DashboardPage: React.FC = () => {
                       key={product.id}
                       className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0"
                     >
-                      <span className="truncate text-xs font-medium text-slate-800">
+                      <span className="truncate text-xs font-semibold text-slate-800">
                         {product.name}
                       </span>
                       <span
-                        className={`shrink-0 text-xs font-semibold ${
+                        className={`shrink-0 text-xs font-bold ${
                           isOut ? 'text-red-600' : 'text-amber-600'
                         }`}
                       >
@@ -1007,7 +1043,7 @@ export const DashboardPage: React.FC = () => {
             ) : (
               <div className="flex flex-col items-center justify-center py-8 text-center">
                 <CheckCircle2 className="h-6 w-6 text-emerald-500" />
-                <p className="mt-2 text-xs font-medium text-slate-700">Semua stok mencukupi</p>
+                <p className="mt-2 text-xs font-bold text-slate-700">Semua stok mencukupi</p>
                 <p className="mt-0.5 text-[11px] text-slate-400">
                   Tidak ada item di bawah batas minimum.
                 </p>
@@ -1019,7 +1055,7 @@ export const DashboardPage: React.FC = () => {
             <button
               type="button"
               onClick={() => navigate('/admin/inventory')}
-              className="inline-flex w-full cursor-pointer items-center justify-between text-xs font-medium text-slate-600 transition hover:text-slate-900"
+              className="inline-flex w-full cursor-pointer items-center justify-between text-xs font-bold text-slate-600 transition hover:text-slate-900"
             >
               <span>Kelola stok inventori</span>
               <ArrowRight className="h-3.5 w-3.5" />

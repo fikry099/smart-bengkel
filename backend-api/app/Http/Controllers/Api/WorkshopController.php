@@ -26,6 +26,60 @@ class WorkshopController extends Controller
         ]);
     }
 
+    public function history(Request $request)
+    {
+        $validated = $request->validate([
+            'search' => 'nullable|string|max:255',
+            'page' => 'nullable|integer|min:1',
+            'per_page' => 'nullable|integer|min:1|max:100',
+        ]);
+
+        $query = ServiceOrder::query()
+            ->select([
+                'id',
+                'order_code',
+                'vehicle_id',
+                'customer_id',
+                'plate_number',
+                'current_mileage_km',
+                'initial_complaint',
+                'status',
+                'total_amount',
+                'created_at',
+            ])
+            ->with(['customer:id,name,whatsapp_number', 'vehicle:id,brand_model'])
+            ->whereIn('status', ['COMPLETED', 'CANCELLED']);
+
+        if (! empty($validated['search'])) {
+            $search = mb_strtolower(trim($validated['search']));
+            $query->where(function ($orders) use ($search) {
+                $orders->whereRaw('LOWER(plate_number) LIKE ?', ["%{$search}%"])
+                    ->orWhereRaw('LOWER(order_code) LIKE ?', ["%{$search}%"])
+                    ->orWhereHas('customer', function ($customers) use ($search) {
+                        $customers->whereRaw('LOWER(name) LIKE ?', ["%{$search}%"]);
+                    });
+            });
+        }
+
+        $orders = $query
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->paginate($validated['per_page'] ?? 10);
+
+        return response()->json([
+            'status' => 'success',
+            'orders' => $orders->items(),
+            'pagination' => [
+                'current_page' => $orders->currentPage(),
+                'last_page' => $orders->lastPage(),
+                'per_page' => $orders->perPage(),
+                'total' => $orders->total(),
+                'from' => $orders->firstItem(),
+                'to' => $orders->lastItem(),
+            ],
+        ]);
+    }
+
     // Ambil detail single order
     public function show($id)
     {

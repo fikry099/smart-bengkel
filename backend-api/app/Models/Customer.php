@@ -17,11 +17,17 @@ class Customer extends Authenticatable
         'address',
         'otp_code',
         'otp_expires_at',
+        'pending_whatsapp_number',
+        'phone_change_otp_code',
+        'phone_change_otp_expires_at',
     ];
 
     protected $hidden = [
         'otp_code',
         'otp_expires_at',
+        'pending_whatsapp_number',
+        'phone_change_otp_code',
+        'phone_change_otp_expires_at',
     ];
 
     public function vehicles()

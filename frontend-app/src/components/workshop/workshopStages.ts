@@ -88,6 +88,7 @@ export const getWorkshopActionLabel = (status: string): string => {
     case 'READY':
       return 'Proses Pembayaran';
     case 'COMPLETED':
+      return 'Lihat Pembayaran';
     case 'CANCELLED':
       return 'Lihat Riwayat';
     default:

@@ -13,6 +13,7 @@ interface AuthContextType {
   customerToken: string | null;
   isCustomerAuthenticated: boolean;
   loginCustomer: (token: string, customer: any) => void;
+  updateCustomer: (customer: any) => void;
   logoutCustomer: () => void;
 }
 
@@ -50,6 +51,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setCustomerUser(newCustomer);
   };
 
+  const updateCustomer = (updatedCustomer: any) => {
+    localStorage.setItem('customer_user', JSON.stringify(updatedCustomer));
+    setCustomerUser(updatedCustomer);
+  };
+
   const logoutCustomer = () => {
     localStorage.removeItem('customer_token');
     localStorage.removeItem('customer_user');
@@ -69,6 +75,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         customerToken,
         isCustomerAuthenticated: !!customerToken,
         loginCustomer,
+        updateCustomer,
         logoutCustomer,
       }}
     >

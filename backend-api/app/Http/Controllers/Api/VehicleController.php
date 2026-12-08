@@ -14,31 +14,39 @@ class VehicleController extends Controller
         $formattedPlate = strtoupper(trim($plateNumber));
 
         $vehicle = Vehicle::with('customer')
-            ->where('plate_number', 'ILIKE', '%' . $formattedPlate . '%')
+            ->where('plate_number', $formattedPlate)
             ->first();
 
-        if (!$vehicle) {
+        $history = ServiceOrder::with('customer')
+            ->where(function ($query) use ($formattedPlate, $vehicle) {
+                $query->where('plate_number', $formattedPlate);
+
+                if ($vehicle) {
+                    $query->orWhere('vehicle_id', $vehicle->id);
+                }
+            })
+            ->orderBy('created_at', 'desc')
+            ->take(5)
+            ->get();
+
+        if (!$vehicle && $history->isEmpty()) {
             return response()->json([
                 'found'   => false,
-                'message' => 'Kendaraan baru, belum ada di database.',
+                'message' => 'Nomor pelat belum terdaftar atau belum memiliki riwayat servis.',
                 'vehicle' => null,
                 'history' => []
             ], 404);
         }
 
-        // Ambil 5 riwayat servis terakhir untuk E-Logbook
-        $history = ServiceOrder::where('vehicle_id', $vehicle->id)
-            ->orderBy('created_at', 'desc')
-            ->take(5)
-            ->get();
+        $customer = $vehicle?->customer ?? $history->first()?->customer;
 
         return response()->json([
             'found'   => true,
             'vehicle' => [
-                'id'           => $vehicle->id,
-                'plate_number' => $vehicle->plate_number,
-                'brand_model'  => $vehicle->brand_model,
-                'customer'     => $vehicle->customer
+                'id'           => $vehicle?->id,
+                'plate_number' => $vehicle?->plate_number ?? $formattedPlate,
+                'brand_model'  => $vehicle?->brand_model ?? '',
+                'customer'     => $customer,
             ],
             'history' => $history
         ]);

@@ -1,12 +1,10 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { ArrowLeft, MessageCircle, Headphones, CheckCircle2, ShieldCheck, Wrench } from 'lucide-react';
 import API from '../../../services/api';
 import { showToast } from '../../../utils/swalHelper';
 
 export const CustomerAuthPage: React.FC = () => {
-  const navigate = useNavigate();
-
   // State Form & Loading
   const [step, setStep] = useState<'wa' | 'otp'>('wa');
   const [waNumber, setWaNumber] = useState('');
@@ -15,8 +13,6 @@ export const CustomerAuthPage: React.FC = () => {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [debugOtp, setDebugOtp] = useState<string | null>(null);
 
-  // State Multi-Tap Logo (Akses Rahasia Login Admin)
-  const [tapCount, setTapCount] = useState(0);
   const formattedWaNumber = (() => {
     const digits = waNumber.replace(/\D/g, '');
     const localNumber = digits.startsWith('62')
@@ -27,17 +23,6 @@ export const CustomerAuthPage: React.FC = () => {
 
     return `+62 ${localNumber}`;
   })();
-
-  // Handler Secret Multi-Tap (5x Ketuk)
-  const handleSecretAdminTap = () => {
-    const newCount = tapCount + 1;
-    setTapCount(newCount);
-
-    if (newCount >= 5) {
-      setTapCount(0);
-      navigate('/login-admin');
-    }
-  };
 
   // 1. Handlers Request OTP
   const handleRequestOtp = async (e: React.FormEvent) => {
@@ -118,10 +103,11 @@ export const CustomerAuthPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-slate-900 font-sans flex flex-col lg:flex-row selection:bg-red-600 selection:text-white">
+    <div className="relative isolate min-h-screen bg-[#F4F5F3] text-slate-900 font-sans flex flex-col lg:flex-row selection:bg-red-600 selection:text-white">
+      <div aria-hidden="true" className="workshop-light pointer-events-none absolute inset-0 z-0 lg:hidden" />
       
       {/* SISI KIRI: BRANDING & BACKGROUND GAMBAR WORKSHOP (60% RASIO) */}
-      <div className="hidden lg:flex lg:w-[60%] relative bg-slate-900 text-white p-10 xl:p-12 pb-12 xl:pb-14 flex-col justify-between overflow-hidden">
+      <div className="relative z-10 hidden lg:flex lg:w-[60%] bg-slate-900 text-white p-10 xl:p-12 pb-12 xl:pb-14 flex-col justify-between overflow-hidden">
         {/* Gambar Latar Bengkel dari /bgLogin.png */}
         <img
           src="/bgLogin.png"
@@ -140,31 +126,25 @@ export const CustomerAuthPage: React.FC = () => {
           
           {/* Top Bar: Tombol Kembali & Badge Spesialis */}
           <div className="flex items-center justify-between">
-            <a 
-              href="/" 
-              className="inline-flex items-center gap-2 text-xs font-bold text-white bg-[#343A40]/80 hover:bg-[#212529] backdrop-blur-md px-4 py-2 rounded-full border border-white/15 transition shadow-sm"
-            >
-              <ArrowLeft className="w-3.5 h-3.5 text-white" /> Kembali ke website
-            </a>
 
             <span className="bg-red-600/80 backdrop-blur-md text-white text-[10px] font-extrabold uppercase tracking-widest px-3 py-1 rounded-full border border-red-500/30">
               Spesialis Nissan & Umum
             </span>
           </div>
 
-          {/* Logo Desktop dengan Multi-Tap Trigger (5x Ketuk untuk Admin) */}
+          {/* Logo Desktop */}
           <div className="pt-1">
-            <div 
-              onClick={handleSecretAdminTap}
-              className="cursor-pointer select-none active:scale-95 transition-transform inline-block"
-              title="Bekti Auto Solution"
+            <Link
+              to="/"
+              aria-label="Kembali ke beranda Bekti Auto Solution"
+              className="inline-block transition-transform active:scale-95"
             >
               <img 
                 src="/BASnobg.png" 
                 alt="Bekti Auto Solution Logo" 
                 className="h-24 xl:h-28 w-auto object-contain drop-shadow-2xl"
               />
-            </div>
+            </Link>
           </div>
 
           {/* Judul Utama Diposisikan Ringkas & Standout */}
@@ -207,32 +187,22 @@ export const CustomerAuthPage: React.FC = () => {
       </div>
 
       {/* SISI KANAN: FORM LOGIN OTP (40% RASIO) */}
-      <div className="flex-1 lg:w-[40%] p-6 md:p-12 lg:p-16 flex flex-col justify-between items-center my-auto min-h-screen lg:min-h-0">
+      <div className="relative z-10 flex-1 lg:w-[40%] p-6 md:p-12 lg:p-16 flex flex-col justify-between items-center my-auto min-h-screen lg:min-h-0">
         
         {/* Mobile Header (Navigasi Kembali & Logo Mobile) */}
-        <div className="w-full max-w-md flex justify-between items-center lg:hidden mb-6">
-          {step === 'wa' ? (
-            <a href="/" className="inline-flex items-center gap-2 text-xs font-bold text-slate-700 hover:text-red-600 transition">
-              <ArrowLeft className="w-4 h-4" /> Kembali ke website
-            </a>
-          ) : (
-            <button 
-              onClick={() => setStep('wa')}
-              className="inline-flex items-center gap-2 text-xs font-bold text-slate-700 hover:text-red-600 transition"
-            >
-              <ArrowLeft className="w-4 h-4" /> Kembali
-            </button>
-          )}
-
-          <div 
-            onClick={handleSecretAdminTap}
-            className="cursor-pointer select-none active:scale-95 transition-transform"
-          >
-            <img 
-              src="/BASnobg.png" 
-              alt="Bekti Auto Solution Logo" 
-              className="h-10 w-auto object-contain"
-            />
+        <div className="w-full max-w-md lg:hidden mb-6">
+          <div className="w-full flex justify-start">
+            {step === 'wa' ? (
+              <Link to="/" className="inline-flex items-center gap-2 text-xs font-bold text-slate-700 hover:text-red-600 transition">
+              </Link>
+            ) : (
+              <button
+                onClick={() => setStep('wa')}
+                className="inline-flex items-center gap-2 text-xs font-bold text-slate-700 hover:text-red-600 transition"
+              >
+                <ArrowLeft className="w-4 h-4" /> Kembali
+              </button>
+            )}
           </div>
         </div>
 
@@ -240,6 +210,17 @@ export const CustomerAuthPage: React.FC = () => {
           
           {/* Dynamic Header Text (Tengah/Center Align) */}
           <div className="text-center space-y-2">
+            <Link
+              to="/"
+              aria-label="Kembali ke beranda Bekti Auto Solution"
+              className="mx-auto block w-fit transition-transform active:scale-95 lg:hidden"
+            >
+              <img
+                src="/BAS-icon.png"
+                alt="Bekti Auto Solution Logo"
+                className="h-32 w-32 object-contain"
+              />
+            </Link>
             <span className="inline-block bg-slate-200/80 text-slate-700 px-4 py-1.5 rounded-full text-[11px] font-bold tracking-wider uppercase mb-1">
               PORTAL PELANGGAN
             </span>
@@ -294,7 +275,8 @@ export const CustomerAuthPage: React.FC = () => {
                   <div className="flex items-center bg-white border border-slate-200 rounded-xl px-3.5 py-3 focus-within:border-red-600 focus-within:ring-1 focus-within:ring-red-600 transition">
                     <span className="text-sm font-bold text-slate-900 mr-3 border-r pr-3 border-slate-200">+62</span>
                     <input
-                      type="text"
+                      type="tel"
+                      inputMode="tel"
                       value={waNumber}
                       onChange={(e) => setWaNumber(e.target.value)}
                       placeholder="812 •••• 1234"

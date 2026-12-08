@@ -5,11 +5,26 @@ export interface CustomerProfile {
   name: string;
   whatsapp_number: string;
   address?: string | null;
-  vehicles: Array<{
-    id: number;
-    plate_number: string;
-    brand_model: string;
-  }>;
+  vehicles: CustomerVehicle[];
+}
+
+export interface CustomerVehicle {
+  id: number;
+  plate_number: string;
+  brand_model: string;
+}
+
+export type CustomerVehicleInput = Pick<CustomerVehicle, 'plate_number' | 'brand_model'>;
+
+export interface CustomerProfileInput {
+  name: string;
+  whatsapp_number: string;
+  phone_change_otp?: string;
+}
+
+export interface CustomerPhoneChangeOtpResponse {
+  message: string;
+  debug_otp: string | null;
 }
 
 export interface CustomerOrderItem {
@@ -26,12 +41,32 @@ export interface CustomerServiceOrder {
   order_code: string;
   plate_number: string;
   status: string;
+  customer_address?: string | null;
   initial_complaint: string;
   inspection_notes?: string | null;
   additional_notes?: string | null;
+  user_acc_notes?: string | null;
+  user_budget_limit?: string | number | null;
   current_mileage_km?: number | null;
-  total_amount: string | number;
+  estimated_days?: number | null;
   estimated_completion_date?: string | null;
+  approved_items?: Array<{
+    id?: number | string;
+    item_name?: string | null;
+    item_type?: string | null;
+    price?: string | number | null;
+    quantity?: number | null;
+    is_approved?: boolean;
+  }> | null;
+  additional_cost?: string | number | null;
+  additional_cost_reason?: string | null;
+  difficulty_surcharge?: string | number | null;
+  total_amount: string | number;
+  payment_method?: string | null;
+  amount_received?: string | number | null;
+  change_amount?: string | number | null;
+  payment_reference?: string | null;
+  paid_at?: string | null;
   created_at: string;
   updated_at: string;
   vehicle?: { brand_model: string };
@@ -43,13 +78,41 @@ export async function fetchCustomerProfile(): Promise<CustomerProfile> {
   return response.data.customer;
 }
 
-export async function fetchActiveService(): Promise<CustomerServiceOrder | null> {
+export async function updateCustomerProfile(input: CustomerProfileInput): Promise<CustomerProfile> {
+  const response = await CustomerAPI.put<{ customer: CustomerProfile }>('/customer/profile', input);
+  return response.data.customer;
+}
+
+export async function requestCustomerPhoneChangeOtp(
+  whatsapp_number: string,
+): Promise<CustomerPhoneChangeOtpResponse> {
+  const response = await CustomerAPI.post<CustomerPhoneChangeOtpResponse>(
+    '/customer/profile/phone-change-otp',
+    { whatsapp_number },
+  );
+  return response.data;
+}
+
+export async function createCustomerVehicle(input: CustomerVehicleInput): Promise<CustomerProfile> {
+  const response = await CustomerAPI.post<{ customer: CustomerProfile }>('/customer/vehicles', input);
+  return response.data.customer;
+}
+
+export async function updateCustomerVehicle(
+  vehicleId: number,
+  input: CustomerVehicleInput,
+): Promise<CustomerProfile> {
+  const response = await CustomerAPI.put<{ customer: CustomerProfile }>(`/customer/vehicles/${vehicleId}`, input);
+  return response.data.customer;
+}
+
+export async function fetchActiveServices(): Promise<CustomerServiceOrder[]> {
   const response = await CustomerAPI.get<{
     has_active_service: boolean;
-    order?: CustomerServiceOrder;
+    orders: CustomerServiceOrder[];
   }>('/customer/active-service');
 
-  return response.data.has_active_service ? response.data.order ?? null : null;
+  return response.data.orders;
 }
 
 export async function fetchServiceHistory(): Promise<CustomerServiceOrder[]> {

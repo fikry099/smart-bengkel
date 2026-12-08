@@ -50,7 +50,7 @@ class CustomerPhoneFlowTest extends TestCase
         $this->withToken($login->json('token'))
             ->getJson('/api/customer/active-service')
             ->assertOk()
-            ->assertJsonPath('order.order_code', 'PHONE-ORDER');
+            ->assertJsonPath('orders.0.order_code', 'PHONE-ORDER');
     }
 
     public function test_unregistered_phone_cannot_create_a_customer_account_from_otp_login(): void

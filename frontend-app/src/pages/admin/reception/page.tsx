@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Search, Car } from 'lucide-react';
+import { Search, Car, History } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import API from '../../../services/api';
 import { showToast } from '../../../utils/swalHelper';
 
@@ -9,6 +10,7 @@ import { SummaryCostCard } from '../../../components/reception/SummaryCostCard';
 import { ReceptionActionBar } from '../../../components/reception/ReceptionActionBar';
 
 export const ReceptionPage: React.FC = () => {
+  const navigate = useNavigate();
   const [plateNumber, setPlateNumber] = useState('');
   const [customerName, setCustomerName] = useState('');
   const [whatsappNumber, setWhatsappNumber] = useState('');
@@ -24,6 +26,7 @@ export const ReceptionPage: React.FC = () => {
   const [queueType, setQueueType] = useState<'onsite' | 'drop_off'>('onsite');
   const [searching, setSearching] = useState(false);
   const [isMemberFound, setIsMemberFound] = useState(false);
+  const [hasServiceHistory, setHasServiceHistory] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   const isStep1Complete = plateNumber.trim().length >= 3;
@@ -35,26 +38,46 @@ export const ReceptionPage: React.FC = () => {
 
   const handleSearchPlate = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (!plateNumber.trim()) return;
+    const formattedPlate = plateNumber.trim().toUpperCase();
+    if (!formattedPlate) return;
 
     setSearching(true);
     try {
-      const response = await API.get(`/vehicles/search/${encodeURIComponent(plateNumber)}`);
+      const response = await API.get(`/vehicles/search/${encodeURIComponent(formattedPlate)}`);
       const data = response.data;
 
       if (data && data.found && data.vehicle) {
+        const serviceHistory = Array.isArray(data.history) ? data.history : [];
         setIsMemberFound(true);
+        setHasServiceHistory(serviceHistory.length > 0);
         setVehicleBrandModel(data.vehicle.brand_model || '');
         setCustomerName(data.vehicle.customer?.name || '');
         setWhatsappNumber(data.vehicle.customer?.whatsapp_number || '');
         setCustomerAddress(data.vehicle.customer?.address || ''); // Populate alamat jika ditemukan
-        showToast('success', 'Member Ditemukan!', 'Data pelanggan & alamat dimuat otomatis.');
+        showToast(
+          serviceHistory.length > 0 ? 'success' : 'warning',
+          serviceHistory.length > 0 ? 'Kendaraan Ditemukan!' : 'Riwayat Belum Ada',
+          serviceHistory.length > 0
+            ? 'Data pelanggan dimuat. Riwayat servis tersedia untuk dilihat.'
+            : 'Data pelanggan dimuat, tetapi belum ada riwayat servis di bengkel ini.'
+        );
       } else {
         setIsMemberFound(false);
-        showToast('info', 'Kendaraan Baru', 'Silakan lengkapi data pelanggan.');
+        setHasServiceHistory(false);
+        showToast('warning', 'Pelat Tidak Ditemukan', 'Nomor pelat belum terdaftar atau belum pernah memiliki riwayat servis di bengkel ini.');
       }
     } catch (err: any) {
       setIsMemberFound(false);
+      setHasServiceHistory(false);
+      if (err.response?.status === 404) {
+        showToast('warning', 'Pelat Tidak Ditemukan', 'Nomor pelat belum terdaftar atau belum pernah memiliki riwayat servis di bengkel ini.');
+      } else {
+        showToast(
+          'error',
+          'Gagal Memeriksa Pelat',
+          err.response?.data?.message || 'Terjadi kesalahan saat mencari data kendaraan.'
+        );
+      }
     } finally {
       setSearching(false);
     }
@@ -71,6 +94,7 @@ export const ReceptionPage: React.FC = () => {
     setCheckInDate(todayStr);
     setInitialItems([]);
     setIsMemberFound(false);
+    setHasServiceHistory(false);
     showToast('info', 'Direset', 'Form penerimaan telah dikosongkan.');
   };
 
@@ -121,7 +145,7 @@ export const ReceptionPage: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6 w-full pb-24 relative">
+    <div className="space-y-6 w-full">
       {/* Top Header */}
       <div className="space-y-1">
         <h1 className="text-2xl font-black text-slate-900 tracking-tight">Penerimaan Kendaraan (Check-in)</h1>
@@ -149,25 +173,49 @@ export const ReceptionPage: React.FC = () => {
             </div>
 
             {/* Input Pelat & Quick Search */}
-            <div className="flex gap-3">
+            <div className="flex flex-col sm:flex-row gap-3">
               <div className="relative flex-1">
                 <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
                 <input
                   type="text"
                   value={plateNumber}
-                  onChange={(e) => setPlateNumber(e.target.value.toUpperCase())}
+                  onChange={(e) => {
+                    setPlateNumber(e.target.value.toUpperCase());
+                    if (isMemberFound) {
+                      setCustomerName('');
+                      setWhatsappNumber('');
+                      setCustomerAddress('');
+                      setVehicleBrandModel('');
+                    }
+                    setIsMemberFound(false);
+                    setHasServiceHistory(false);
+                  }}
                   placeholder="Masukkan Pelat Nomor (Misal: AB 1234 BK)..."
                   className="w-full bg-[#F4F5F3] border border-slate-300 rounded-xl py-2.5 pl-10 pr-4 text-xs font-bold text-slate-900 focus:outline-hidden focus:border-red-600 focus:bg-white uppercase transition"
                 />
               </div>
-              <button
-                type="button"
-                onClick={handleSearchPlate}
-                disabled={searching || !plateNumber.trim()}
-                className="bg-slate-900 hover:bg-slate-800 text-white font-bold px-5 py-2.5 rounded-xl text-xs transition shadow-xs disabled:opacity-50 cursor-pointer"
-              >
-                {searching ? 'Cek...' : 'Cek Pelat'}
-              </button>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={handleSearchPlate}
+                  disabled={searching || !plateNumber.trim()}
+                  className="flex-1 sm:flex-none bg-slate-900 hover:bg-slate-800 text-white font-bold px-5 py-2.5 rounded-xl text-xs transition shadow-xs disabled:opacity-50 cursor-pointer"
+                >
+                  {searching ? 'Cek...' : 'Cek Pelat'}
+                </button>
+                {hasServiceHistory && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      navigate(`/admin/history?search=${encodeURIComponent(plateNumber.trim())}`)
+                    }
+                    className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-red-600 bg-red-600 px-4 py-2.5 text-[11px] font-bold text-white shadow-sm shadow-red-600/25 transition hover:bg-red-700 cursor-pointer"
+                  >
+                    <History className="w-4 h-4" />
+                    Lihat Riwayat Workshop
+                  </button>
+                )}
+              </div>
             </div>
 
             {/* Grid Form Compact */}
@@ -292,16 +340,15 @@ export const ReceptionPage: React.FC = () => {
 
           {/* 3. Card Summary Biaya Awal */}
           <SummaryCostCard selectedItems={initialItems} />
+
+          <ReceptionActionBar
+            onReset={handleResetForm}
+            onSubmit={handleSubmitWorkOrder}
+            submitting={submitting}
+            isDisabled={!isStep2Complete}
+          />
         </div>
       </div>
-
-      {/* Global Bottom Action Bar */}
-      <ReceptionActionBar
-        onReset={handleResetForm}
-        onSubmit={handleSubmitWorkOrder}
-        submitting={submitting}
-        isDisabled={!isStep2Complete}
-      />
     </div>
   );
 };

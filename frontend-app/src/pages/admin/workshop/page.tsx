@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import React, { useState, useEffect, useCallback } from 'react';
+import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { Search, RefreshCw } from 'lucide-react';
 import API from '../../../services/api';
 import { showToast } from '../../../utils/swalHelper';
@@ -14,15 +14,15 @@ interface WorkshopPageProps {
 export const WorkshopPage: React.FC<WorkshopPageProps> = ({ initialStage }) => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
+  const searchFromUrl = searchParams.get('search') || '';
   const [serviceOrders, setServiceOrders] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(searchFromUrl);
   const activeStage = getWorkshopStage(initialStage || searchParams.get('stage') || 'diagnosis');
-  const isHistoryView = activeStage.id === 'history';
   const workflowStages = WORKSHOP_STAGES.filter((stage) => !['all', 'history'].includes(stage.id));
 
   // Ambil data antrean dari backend
-  const fetchWorkshopOrders = async () => {
+  const fetchWorkshopOrders = useCallback(async () => {
     try {
       setLoading(true);
       const response = await API.get('/workshop/orders');
@@ -33,11 +33,17 @@ export const WorkshopPage: React.FC<WorkshopPageProps> = ({ initialStage }) => {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    fetchWorkshopOrders();
-  }, []);
+    if (activeStage.id !== 'history') {
+      fetchWorkshopOrders();
+    }
+  }, [activeStage.id, fetchWorkshopOrders]);
+
+  useEffect(() => {
+    setSearch(searchFromUrl);
+  }, [searchFromUrl]);
 
   const getStageCount = (stage: ReturnType<typeof getWorkshopStage>) =>
     stage.id === 'all'
@@ -57,6 +63,11 @@ export const WorkshopPage: React.FC<WorkshopPageProps> = ({ initialStage }) => {
 
   // Navigasi ke halaman detail pengerjaan
   const handleSelectOrder = (order: any) => {
+    if (order.status === 'COMPLETED') {
+      navigate(`/admin/workshop/${order.id}/payment?stage=history&viewStage=ready`);
+      return;
+    }
+
     navigate(`/admin/workshop/${order.id}?stage=${activeStage.id}`);
   };
 
@@ -88,8 +99,16 @@ export const WorkshopPage: React.FC<WorkshopPageProps> = ({ initialStage }) => {
   };
 
   const handleStageSelect = (stageId: string) => {
+    if (stageId === 'history') {
+      navigate('/admin/history');
+      return;
+    }
     setSearchParams({ stage: stageId });
   };
+
+  if (activeStage.id === 'history') {
+    return <Navigate to="/admin/history" replace />;
+  }
 
   return (
     <div className="space-y-6 w-full pb-12">
@@ -97,17 +116,15 @@ export const WorkshopPage: React.FC<WorkshopPageProps> = ({ initialStage }) => {
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div className="space-y-1">
           <h1 className="text-2xl font-black text-slate-900 tracking-tight">
-            {isHistoryView ? 'Riwayat Workshop' : 'Service Workshop'}
+            Service Workshop
           </h1>
           <p className="text-xs text-slate-600">
-            {isHistoryView
-              ? 'Tinjau order yang sudah selesai atau dibatalkan dengan format dan rincian order yang sama.'
-              : 'Kelola diagnosa, persetujuan pelanggan, pengerjaan servis, dan informasi kendaraan selesai.'}
+            Kelola diagnosa, persetujuan pelanggan, pengerjaan servis, dan informasi kendaraan selesai.
           </p>
         </div>
 
         <button
-          onClick={fetchWorkshopOrders}
+          onClick={() => void fetchWorkshopOrders()}
           className="bg-white hover:bg-slate-100 text-slate-700 font-bold py-2.5 px-4 rounded-xl flex items-center justify-center gap-2 text-xs border border-slate-200 transition shadow-xs cursor-pointer"
         >
           <RefreshCw className="w-4 h-4" />
@@ -115,8 +132,7 @@ export const WorkshopPage: React.FC<WorkshopPageProps> = ({ initialStage }) => {
         </button>
       </div>
 
-      {!isHistoryView && (
-        <section className="bg-white rounded-2xl border border-slate-200/90 shadow-xs p-5 space-y-4">
+      <section className="bg-white rounded-2xl border border-slate-200/90 shadow-xs p-5 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
           <div>
             {workflowStages.some((stage) => stage.id === activeStage.id) && (
@@ -183,8 +199,7 @@ export const WorkshopPage: React.FC<WorkshopPageProps> = ({ initialStage }) => {
             );
           })}
         </div>
-        </section>
-      )}
+      </section>
 
       <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs p-6 space-y-5">
         <div className="flex flex-col md:flex-row justify-between items-center gap-4">

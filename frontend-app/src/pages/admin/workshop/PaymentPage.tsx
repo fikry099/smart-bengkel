@@ -1,6 +1,24 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Banknote, CarFront, CheckCircle, CreditCard, Loader2, QrCode, User } from 'lucide-react';
+import {
+  ArrowLeft,
+  Banknote,
+  Calendar,
+  CarFront,
+  CheckCircle,
+  ClipboardList,
+  Clock,
+  CreditCard,
+  Download,
+  FileText,
+  Gauge,
+  Loader2,
+  MapPin,
+  Phone,
+  QrCode,
+  User,
+  Wrench,
+} from 'lucide-react';
 import API from '../../../services/api';
 import { showToast } from '../../../utils/swalHelper';
 import { WorkshopProcessStepper } from '../../../components/workshop/WorkshopProcessStepper';
@@ -26,6 +44,27 @@ const formatCurrency = (amount: number) =>
     maximumFractionDigits: 0,
   }).format(amount);
 
+const formatDateTime = (value?: string | null) => {
+  if (!value) return '-';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? '-' : date.toLocaleString('id-ID');
+};
+
+const SummaryInfoTile: React.FC<{
+  label: string;
+  value: React.ReactNode;
+  icon: React.ComponentType<{ className?: string }>;
+  className?: string;
+}> = ({ label, value, icon: Icon, className = '' }) => (
+  <div className={`flex min-w-0 items-start gap-2.5 rounded-xl border border-slate-100 bg-slate-50/70 p-2.5 ${className}`}>
+    <Icon className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
+    <div className="min-w-0">
+      <p className="text-[10px] font-semibold text-slate-400">{label}</p>
+      <div className="break-words text-xs font-bold text-slate-900">{value || '-'}</div>
+    </div>
+  </div>
+);
+
 export const PaymentPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -33,10 +72,11 @@ export const PaymentPage: React.FC = () => {
   const returnStage = searchParams.get('stage') || 'ready';
   const viewedStage = getWorkshopWorkflowStageIdFromQuery(searchParams.get('viewStage'));
   const returnToList =
-    returnStage === 'history' ? '/admin/workshop/history' : '/admin/workshop?stage=ready';
+    returnStage === 'history' ? '/admin/history' : '/admin/workshop?stage=ready';
   const [order, setOrder] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [downloadingReceipt, setDownloadingReceipt] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('CASH');
   const [amountReceived, setAmountReceived] = useState('');
   const [paymentReference, setPaymentReference] = useState('');
@@ -97,7 +137,28 @@ export const PaymentPage: React.FC = () => {
   const amountDue = Number(order?.total_amount || 0);
   const receivedAmount = Number(amountReceived || 0);
   const changeAmount = Math.max(0, receivedAmount - amountDue);
-  const items = order?.items || order?.details || order?.order_items || [];
+  const approvalHistory = Array.isArray(order?.approved_items) ? order.approved_items : [];
+  const rawItems = [order?.items, order?.details, order?.order_items].find(
+    (candidate) => Array.isArray(candidate) && candidate.length > 0
+  );
+  const items = rawItems || approvalHistory.filter((item: any) => item?.is_approved !== false);
+  const declinedItems = approvalHistory.filter(
+    (item: any) => item?.is_approved === false && item?.item_name
+  );
+  const extraCostAmount = Number(order?.additional_cost || order?.difficulty_surcharge || 0);
+  const estimatedDays = Number(order?.estimated_days || 0);
+  const serviceNotes = [
+    { label: 'Keluhan Awal Pelanggan', value: order?.initial_complaint || 'Pemeriksaan & perawatan rutin.' },
+    ...(order?.inspection_notes
+      ? [{ label: 'Catatan Inspeksi', value: order.inspection_notes }]
+      : []),
+    ...(order?.additional_notes && order.additional_notes !== order.inspection_notes
+      ? [{ label: 'Catatan Tambahan Mekanik', value: order.additional_notes }]
+      : []),
+    ...(order?.user_acc_notes
+      ? [{ label: 'Catatan Persetujuan Pelanggan', value: order.user_acc_notes }]
+      : []),
+  ];
   const paidAt = order?.paid_at ? new Date(order.paid_at) : null;
   const paymentMethodLabel =
     order?.payment_method === 'CASH'
@@ -111,6 +172,25 @@ export const PaymentPage: React.FC = () => {
     paymentMethod !== 'CASH' || (amountReceived !== '' && receivedAmount >= amountDue)
   );
 
+  const handleDownloadReceipt = async () => {
+    if (!order || downloadingReceipt) return;
+
+    setDownloadingReceipt(true);
+    try {
+      const { downloadWorkshopReceipt } = await import('../../../utils/workshopReceipt');
+      await downloadWorkshopReceipt(order);
+      showToast('success', 'Nota Excel Siap', 'Nota pembayaran berhasil diunduh.');
+    } catch {
+      showToast(
+        'error',
+        'Gagal Membuat Nota',
+        'File Excel tidak dapat dibuat. Muat ulang halaman, lalu coba unduh kembali.'
+      );
+    } finally {
+      setDownloadingReceipt(false);
+    }
+  };
+
   const handleSubmitPayment = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!order || !id || submitting) return;
@@ -122,14 +202,35 @@ export const PaymentPage: React.FC = () => {
 
     setSubmitting(true);
     try {
-      await API.post(`/workshop/orders/${id}/payment`, {
+      const paymentResponse = await API.post(`/workshop/orders/${id}/payment`, {
         payment_method: paymentMethod,
         amount_received: paymentMethod === 'CASH' ? receivedAmount : amountDue,
         payment_reference: paymentMethod === 'CASH' ? null : paymentReference.trim() || null,
       });
 
-      showToast('success', 'Pembayaran Berhasil', 'Order telah lunas dan masuk ke riwayat.');
-      navigate('/admin/workshop/history');
+      const paidOrder = paymentResponse.data?.order || {
+        ...order,
+        status: 'COMPLETED',
+        payment_method: paymentMethod,
+        amount_received: paymentMethod === 'CASH' ? receivedAmount : amountDue,
+        change_amount: paymentMethod === 'CASH' ? changeAmount : 0,
+        payment_reference: paymentMethod === 'CASH' ? null : paymentReference.trim() || null,
+        paid_at: new Date().toISOString(),
+      };
+
+      try {
+        const { downloadWorkshopReceipt } = await import('../../../utils/workshopReceipt');
+        await downloadWorkshopReceipt(paidOrder);
+        showToast('success', 'Pembayaran Berhasil', 'Order lunas dan nota Excel berhasil diunduh.');
+      } catch {
+        showToast(
+          'warning',
+          'Pembayaran Tersimpan',
+          'Pembayaran berhasil, tetapi nota Excel tidak terunduh. Nota dapat diunduh ulang dari riwayat.'
+        );
+      }
+
+      navigate('/admin/history');
     } catch (err: any) {
       const validationErrors = Object.values(err.response?.data?.errors || {}).flat();
       showToast(
@@ -164,14 +265,31 @@ export const PaymentPage: React.FC = () => {
         >
           <ArrowLeft className="h-4 w-4" />
         </button>
-        <div>
-          <p className="text-[10px] font-bold uppercase tracking-wider text-red-600">
-            {isPaidHistoryView ? 'Pembayaran Selesai' : 'Menunggu Pembayaran'}
-          </p>
-          <h1 className="text-xl font-black tracking-tight text-slate-900">
-            {isPaidHistoryView ? 'Riwayat Pembayaran' : 'Proses Pembayaran'}
-          </h1>
-          <p className="text-xs text-slate-500">{order.order_code} · {order.plate_number}</p>
+        <div className="flex min-w-0 flex-1 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="text-[10px] font-bold uppercase tracking-wider text-red-600">
+              {isPaidHistoryView ? 'Pembayaran Selesai' : 'Menunggu Pembayaran'}
+            </p>
+            <h1 className="text-xl font-black tracking-tight text-slate-900">
+              {isPaidHistoryView ? 'Riwayat Pembayaran' : 'Proses Pembayaran'}
+            </h1>
+            <p className="text-xs text-slate-500">{order.order_code} · {order.plate_number}</p>
+          </div>
+          {isPaidHistoryView && (
+            <button
+              type="button"
+              onClick={handleDownloadReceipt}
+              disabled={downloadingReceipt}
+              className="flex items-center justify-center gap-2 self-start rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white transition hover:bg-emerald-700 disabled:cursor-wait disabled:opacity-60 sm:self-auto"
+            >
+              {downloadingReceipt ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Download className="h-3.5 w-3.5" />
+              )}
+              {downloadingReceipt ? 'Menyiapkan...' : 'Unduh Nota Excel'}
+            </button>
+          )}
         </div>
       </header>
 
@@ -187,11 +305,9 @@ export const PaymentPage: React.FC = () => {
         <section className="space-y-4 rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs lg:col-span-7">
           <div className="flex items-center justify-between border-b border-slate-100 pb-3">
             <div>
-              <h2 className="text-sm font-black text-slate-900">Ringkasan Order</h2>
+              <h2 className="text-sm font-black text-slate-900">Ringkasan Servis & Order</h2>
               <p className="text-[11px] text-slate-500">
-                {isPaidHistoryView
-                  ? 'Rincian order saat pembayaran berhasil dicatat.'
-                  : 'Pastikan rincian servis sesuai sebelum menerima pembayaran.'}
+                Rincian pelanggan, kendaraan, proses servis, dan biaya order.
               </p>
             </div>
             <span className="rounded-lg bg-emerald-50 px-2.5 py-1 text-[10px] font-bold text-emerald-700">
@@ -199,54 +315,129 @@ export const PaymentPage: React.FC = () => {
             </span>
           </div>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="flex items-center gap-3 rounded-xl border border-slate-100 bg-slate-50/70 p-3">
-              <User className="h-4 w-4 text-slate-400" />
-              <div>
-                <p className="text-[10px] font-semibold text-slate-400">Pelanggan</p>
-                <p className="text-xs font-bold text-slate-900">
-                  {order.customer?.name || order.customer_name || '-'}
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
+            <SummaryInfoTile
+              icon={ClipboardList}
+              label="Nomor Order"
+              value={order.order_code}
+            />
+            <SummaryInfoTile
+              icon={Calendar}
+              label="Tanggal Masuk"
+              value={formatDateTime(order.created_at)}
+            />
+            <SummaryInfoTile
+              icon={User}
+              label="Pelanggan"
+              value={order.customer?.name || order.customer_name}
+            />
+            <SummaryInfoTile
+              icon={Phone}
+              label="WhatsApp"
+              value={order.customer?.whatsapp_number || order.whatsapp_number}
+            />
+            <SummaryInfoTile
+              icon={CarFront}
+              label="Kendaraan"
+              value={order.vehicle?.brand_model || order.vehicle_brand_model}
+            />
+            <SummaryInfoTile
+              icon={CarFront}
+              label="Nomor Polisi"
+              value={order.plate_number}
+            />
+            <SummaryInfoTile
+              icon={Gauge}
+              label="Odometer"
+              value={
+                order.current_mileage_km == null
+                  ? '-'
+                  : `${Number(order.current_mileage_km).toLocaleString('id-ID')} km`
+              }
+            />
+            <SummaryInfoTile
+              icon={Wrench}
+              label="Tipe Servis"
+              value={order.queue_type === 'drop_off' ? 'Drop-off' : 'Onsite'}
+            />
+            <SummaryInfoTile
+              icon={Clock}
+              label="Estimasi Durasi"
+              value={estimatedDays > 0 ? `${estimatedDays} hari` : '-'}
+            />
+            <SummaryInfoTile
+              icon={Calendar}
+              label="Estimasi Selesai"
+              value={formatDateTime(order.estimated_completion_date)}
+            />
+            {order.user_budget_limit != null && (
+              <SummaryInfoTile
+                icon={Banknote}
+                label="Batas Anggaran Pelanggan"
+                value={formatCurrency(Number(order.user_budget_limit))}
+              />
+            )}
+            {(order.customer_address || order.customer?.address) && (
+              <SummaryInfoTile
+                icon={MapPin}
+                label="Alamat Pelanggan"
+                value={order.customer_address || order.customer?.address}
+                className="sm:col-span-2 xl:col-span-3"
+              />
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {serviceNotes.map((note) => (
+              <div key={note.label} className="rounded-xl border border-slate-100 bg-slate-50/70 p-2.5">
+                <div className="mb-1 flex items-center gap-2">
+                  <FileText className="h-3 w-3 shrink-0 text-slate-400" />
+                  <p className="text-[10px] font-bold text-slate-500">{note.label}</p>
+                </div>
+                <p className="whitespace-pre-wrap break-words text-[11px] leading-relaxed text-slate-800">
+                  {note.value}
                 </p>
               </div>
-            </div>
-            <div className="flex items-center gap-3 rounded-xl border border-slate-100 bg-slate-50/70 p-3">
-              <CarFront className="h-4 w-4 text-slate-400" />
-              <div>
-                <p className="text-[10px] font-semibold text-slate-400">Kendaraan</p>
-                <p className="text-xs font-bold text-slate-900">
-                  {order.vehicle?.brand_model || order.vehicle_brand_model || '-'}
-                </p>
-              </div>
-            </div>
+            ))}
           </div>
 
           <div className="overflow-x-auto rounded-xl border border-slate-100">
-            <table className="w-full text-left text-xs">
+            <table className="w-full min-w-[520px] text-left text-xs">
               <thead className="bg-[#F4F5F3] text-slate-600">
                 <tr>
                   <th className="px-3 py-2.5 font-bold">Item Disetujui</th>
                   <th className="px-3 py-2.5 text-center font-bold">Jumlah</th>
+                  <th className="px-3 py-2.5 text-right font-bold">Harga Satuan</th>
                   <th className="px-3 py-2.5 text-right font-bold">Subtotal</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {items.map((item: any, index: number) => {
-                  const quantity = Number(item.quantity || item.qty || 1);
-                  const unitPrice = Number(item.price || item.cost || 0);
+                  const quantity = Number(item.quantity ?? item.qty ?? 1);
+                  const unitPrice = Number(item.price ?? item.cost ?? 0);
+                  const savedSubtotal = Number(item.subtotal || 0);
+                  const subtotal = savedSubtotal > 0 ? savedSubtotal : unitPrice * quantity;
+                  const itemType = item.item_type || item.type;
 
                   return (
                     <tr key={item.id || index}>
-                      <td className="px-3 py-3 font-semibold text-slate-800">{item.item_name || item.name || '-'}</td>
+                      <td className="px-3 py-3">
+                        <p className="font-semibold text-slate-800">{item.item_name || item.name || '-'}</p>
+                        <p className="mt-1 text-[10px] capitalize text-slate-500">
+                          {itemType === 'service' ? 'Jasa' : itemType === 'sparepart' ? 'Sparepart' : itemType || '-'}
+                        </p>
+                      </td>
                       <td className="px-3 py-3 text-center text-slate-600">{quantity}</td>
+                      <td className="px-3 py-3 text-right text-slate-600">{formatCurrency(unitPrice)}</td>
                       <td className="px-3 py-3 text-right font-bold text-slate-800">
-                        {formatCurrency(unitPrice * quantity)}
+                        {formatCurrency(subtotal)}
                       </td>
                     </tr>
                   );
                 })}
                 {items.length === 0 && (
                   <tr>
-                    <td colSpan={3} className="px-3 py-6 text-center text-slate-400">
+                    <td colSpan={4} className="px-3 py-6 text-center text-slate-400">
                       Tidak ada rincian item pada order ini.
                     </td>
                   </tr>
@@ -255,13 +446,24 @@ export const PaymentPage: React.FC = () => {
             </table>
           </div>
 
-          {Number(order.additional_cost || order.difficulty_surcharge || 0) > 0 && (
+          {declinedItems.length > 0 && (
+            <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5">
+              <p className="text-[10px] font-bold text-slate-600">Item yang tidak disetujui pelanggan</p>
+              <ul className="mt-1 list-inside list-disc text-xs text-slate-700">
+                {declinedItems.map((item: any, index: number) => (
+                  <li key={item.id || index}>{item.item_name}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {extraCostAmount > 0 && (
             <div className="flex justify-between gap-3 rounded-xl bg-amber-50 px-3 py-2.5 text-xs">
               <span className="font-semibold text-amber-900">
                 Biaya tambahan {order.additional_cost_reason ? `(${order.additional_cost_reason})` : ''}
               </span>
               <span className="font-bold text-amber-900">
-                {formatCurrency(Number(order.additional_cost || order.difficulty_surcharge))}
+                {formatCurrency(extraCostAmount)}
               </span>
             </div>
           )}
@@ -283,12 +485,12 @@ export const PaymentPage: React.FC = () => {
                   Transaksi ini sudah lunas dan tidak dapat diubah dari riwayat.
                 </p>
               </div>
-              <span className="rounded-lg bg-emerald-100 px-2.5 py-1 text-[10px] font-black uppercase tracking-wide text-emerald-800">
+              <span className="shrink-0 rounded-lg bg-emerald-100 px-2.5 py-1 text-[10px] font-black uppercase tracking-wide text-emerald-800">
                 Lunas
               </span>
             </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-1">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <div className="rounded-xl border border-slate-100 bg-slate-50 p-3">
                 <p className="text-[10px] font-semibold text-slate-500">Metode Pembayaran</p>
                 <p className="mt-1 text-sm font-black text-slate-900">{paymentMethodLabel}</p>

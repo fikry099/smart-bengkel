@@ -10,8 +10,15 @@ use Illuminate\Support\Facades\DB;
 
 class FinanceController extends Controller
 {
-    public function report()
+    public function report(Request $request)
     {
+        $validated = $request->validate([
+            'expenses_page' => 'nullable|integer|min:1',
+            'expenses_per_page' => 'nullable|integer|min:1|max:100',
+            'payments_page' => 'nullable|integer|min:1',
+            'payments_per_page' => 'nullable|integer|min:1|max:100',
+        ]);
+
         $paidOrders = ServiceOrder::query()
             ->where('status', 'COMPLETED')
             ->whereNotNull('paid_at')
@@ -40,8 +47,22 @@ class FinanceController extends Controller
                 'paid_at',
             ])
             ->orderByDesc('paid_at')
-            ->limit(100)
-            ->get();
+            ->orderByDesc('id')
+            ->paginate(
+                $validated['payments_per_page'] ?? 10,
+                ['*'],
+                'payments_page',
+                $validated['payments_page'] ?? 1
+            );
+        $expenses = Expense::query()
+            ->orderByDesc('expense_date')
+            ->orderByDesc('id')
+            ->paginate(
+                $validated['expenses_per_page'] ?? 10,
+                ['*'],
+                'expenses_page',
+                $validated['expenses_page'] ?? 1
+            );
 
         return response()->json([
             'summary' => [
@@ -51,12 +72,24 @@ class FinanceController extends Controller
                 'gross_profit' => round((float) $totalIncome - (float) $totalHpp, 2),
                 'net_profit' => round((float) $totalIncome - (float) $totalHpp - (float) $totalExpenses, 2),
             ],
-            'payments' => $payments,
-            'expenses' => Expense::query()
-                ->orderByDesc('expense_date')
-                ->orderByDesc('id')
-                ->limit(100)
-                ->get(),
+            'payments' => $payments->items(),
+            'payments_pagination' => [
+                'current_page' => $payments->currentPage(),
+                'last_page' => $payments->lastPage(),
+                'per_page' => $payments->perPage(),
+                'total' => $payments->total(),
+                'from' => $payments->firstItem(),
+                'to' => $payments->lastItem(),
+            ],
+            'expenses' => $expenses->items(),
+            'expenses_pagination' => [
+                'current_page' => $expenses->currentPage(),
+                'last_page' => $expenses->lastPage(),
+                'per_page' => $expenses->perPage(),
+                'total' => $expenses->total(),
+                'from' => $expenses->firstItem(),
+                'to' => $expenses->lastItem(),
+            ],
         ]);
     }
 

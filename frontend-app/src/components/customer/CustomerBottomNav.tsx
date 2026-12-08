@@ -24,7 +24,7 @@ export const CustomerBottomNav: React.FC<Props> = ({ activeTab, setActiveTab }) 
             key={tab.id}
             onClick={() => setActiveTab(tab.id)}
             className={`flex flex-col items-center gap-1 text-[10px] font-bold transition ${
-              isActive ? 'text-[#E5C158] scale-105' : 'text-slate-400 hover:text-slate-700'
+              isActive ? 'text-red-600 scale-105' : 'text-slate-400 hover:text-slate-900'
             }`}
           >
             <Icon className="w-5 h-5" />
