@@ -2,6 +2,7 @@ import ExcelJS from 'exceljs';
 import {
   asReceiptNumber,
   formatWorkshopReceiptDate,
+  getWorkshopReceiptNote,
   getWorkshopReceiptLines,
   toReceiptBase64,
   workshopReceiptCompany,
@@ -253,16 +254,7 @@ export const createWorkshopReceiptWorkbook = async (order: WorkshopReceiptOrder)
   setCellBorder(totalRow.getCell(7));
   totalRow.height = 15.6;
 
-  const notes = [
-    order.initial_complaint,
-    order.inspection_notes,
-    order.additional_notes,
-    order.user_acc_notes,
-  ]
-    .filter((note, index, allNotes): note is string =>
-      Boolean(note && allNotes.indexOf(note) === index)
-    )
-    .join('\n');
+  const notes = getWorkshopReceiptNote(order);
 
   setMergedText(
     worksheet,

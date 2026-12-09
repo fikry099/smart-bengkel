@@ -68,7 +68,7 @@ export const WorkshopActionFooter: React.FC<WorkshopActionFooterProps> = ({
 
             <button
               type="button"
-              onClick={() => navigate(`/admin/workshop/${orderId}/approval?stage=waiting_acc`)}
+              onClick={() => navigate(`/auth-admin/workshop/${orderId}/approval?stage=waiting_acc`)}
               className="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold py-3 px-6 rounded-xl flex items-center justify-center gap-2 text-xs transition shadow-md shadow-emerald-600/25 w-full md:w-auto cursor-pointer"
             >
               <FileCheck className="w-4 h-4" />

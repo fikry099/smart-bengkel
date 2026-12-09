@@ -26,8 +26,9 @@ type FinanceSummary = {
 
 type FinancePayment = {
   id: number;
-  order_code: string;
-  plate_number: string;
+  transaction_code: string;
+  transaction_type: 'SERVICE' | 'SPAREPART';
+  detail: string | null;
   total_amount: string | number;
   payment_method: 'CASH' | 'TRANSFER' | 'QRIS';
   amount_received: string | number | null;
@@ -314,7 +315,7 @@ export const FinancePage: React.FC = () => {
 
   const summaryCards = [
     {
-      label: 'Omzet Order Lunas',
+      label: 'Omzet Servis & Sparepart',
       amount: report.summary.total_income,
       icon: Wallet,
       iconBgClass: 'bg-emerald-50',
@@ -361,7 +362,7 @@ export const FinancePage: React.FC = () => {
         <div className="space-y-1">
           <h1 className="text-2xl font-black tracking-tight text-slate-900">Laporan Keuangan</h1>
           <p className="text-xs text-slate-500">
-            Ringkasan omzet order lunas, HPP sparepart, pengeluaran operasional, dan estimasi laba bengkel.
+            Ringkasan omzet servis dan penjualan sparepart, HPP, pengeluaran operasional, serta estimasi laba bengkel.
           </p>
         </div>
         <button
@@ -597,11 +598,11 @@ export const FinancePage: React.FC = () => {
       <section className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
           <div>
-            <h2 className="text-sm font-black text-slate-900">Pembayaran Order</h2>
+            <h2 className="text-sm font-black text-slate-900">Transaksi Lunas</h2>
             <p className="mt-1 text-[11px] text-slate-500">
               {paymentsLoading
                 ? 'Memuat transaksi pembayaran...'
-                : `Hanya order lunas yang dihitung sebagai omzet. ${paymentsPagination.total} transaksi tercatat.`}
+                : `Pembayaran servis dan penjualan sparepart yang lunas. ${paymentsPagination.total} transaksi tercatat.`}
             </p>
           </div>
           {!paymentsLoading && paymentsPagination.total > 0 && (
@@ -615,7 +616,7 @@ export const FinancePage: React.FC = () => {
             <thead className="bg-slate-50 text-[11px] uppercase tracking-wide text-slate-500">
               <tr>
                 <th className="px-5 py-3.5 font-bold">Waktu Lunas</th>
-                <th className="px-5 py-3.5 font-bold">Order / Kendaraan</th>
+                <th className="px-5 py-3.5 font-bold">Transaksi / Pembeli atau Kendaraan</th>
                 <th className="px-5 py-3.5 font-bold">Metode</th>
                 <th className="px-5 py-3.5 text-right font-bold">Total Dibayar</th>
                 <th className="px-5 py-3.5 text-right font-bold">Diterima / Kembalian</th>
@@ -630,13 +631,16 @@ export const FinancePage: React.FC = () => {
                 </tr>
               )}
               {!paymentsLoading && report.payments.map((payment) => (
-                <tr key={payment.id} className="transition-colors hover:bg-slate-50/70">
+                <tr key={`${payment.transaction_type}-${payment.id}`} className="transition-colors hover:bg-slate-50/70">
                   <td className="whitespace-nowrap px-5 py-4 text-slate-500">
                     {new Date(payment.paid_at).toLocaleString('id-ID')}
                   </td>
                   <td className="px-5 py-4">
-                    <p className="font-bold text-slate-800">{payment.order_code}</p>
-                    <p className="mt-0.5 text-[10px] text-slate-500">{payment.plate_number}</p>
+                    <p className="font-bold text-slate-800">{payment.transaction_code}</p>
+                    <p className="mt-0.5 text-[10px] text-slate-500">
+                      {payment.transaction_type === 'SPAREPART' ? 'Penjualan sparepart' : 'Servis kendaraan'}
+                      {payment.detail ? ` · ${payment.detail}` : ''}
+                    </p>
                   </td>
                   <td className="px-5 py-4">
                     <span className="rounded-md bg-slate-100 px-2 py-1 text-[10px] font-bold text-slate-700">
@@ -658,7 +662,7 @@ export const FinancePage: React.FC = () => {
                       <span className="grid h-11 w-11 place-items-center rounded-full bg-slate-100 text-slate-400">
                         <ReceiptText className="h-5 w-5" />
                       </span>
-                      <p className="mt-3 text-xs font-bold text-slate-700">Belum ada pembayaran order</p>
+                      <p className="mt-3 text-xs font-bold text-slate-700">Belum ada transaksi lunas</p>
                       <p className="mt-1 text-[11px] text-slate-500">Transaksi yang lunas akan tercatat di sini.</p>
                     </div>
                   </td>

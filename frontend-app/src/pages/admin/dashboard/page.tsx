@@ -71,6 +71,11 @@ interface DashboardDay {
   checkIns: number;
 }
 
+interface DashboardRevenueDay {
+  paid_date: string;
+  total: number;
+}
+
 interface KpiItem {
   label: string;
   value: string;
@@ -166,6 +171,29 @@ const loadDashboardInventory = async (): Promise<DashboardInventory> => {
   return { products, lowStockCount };
 };
 
+const loadDashboardRevenue = async (): Promise<DashboardRevenueDay[]> => {
+  const toDate = new Date();
+  const fromDate = new Date(toDate);
+  fromDate.setDate(fromDate.getDate() - 29);
+
+  const response = await API.get<{ daily_revenue: unknown }>('/finance/revenue-trend', {
+    params: {
+      from_date: getDateKey(fromDate),
+      to_date: getDateKey(toDate),
+    },
+  });
+  const rows = response.data?.daily_revenue;
+
+  if (!Array.isArray(rows)) {
+    throw new Error('Format data tren pendapatan dari server tidak sesuai.');
+  }
+
+  return rows.flatMap((row): DashboardRevenueDay[] => {
+    if (!isRecord(row) || typeof row.paid_date !== 'string') return [];
+    return [{ paid_date: row.paid_date, total: toNumberValue(row.total) }];
+  });
+};
+
 const getErrorMessage = (error: unknown, fallback: string): string => {
   if (isAxiosError<{ message?: string }>(error)) {
     return error.response?.data?.message || fallback;
@@ -184,6 +212,7 @@ const getDateKeyFromValue = (value: string | null): string | null => {
 
 const buildDashboardTrend = (
   orders: DashboardOrder[],
+  revenueByDay: DashboardRevenueDay[],
   range: DashboardRange
 ): DashboardDay[] => {
   const endDate = new Date();
@@ -207,19 +236,17 @@ const buildDashboardTrend = (
     };
   });
   const dayByKey = new Map(days.map((day) => [day.key, day]));
+  const revenueByDate = new Map(revenueByDay.map((day) => [day.paid_date, day.total]));
+  days.forEach((day) => {
+    day.revenue = revenueByDate.get(day.key) ?? 0;
+  });
 
   orders.forEach((order) => {
     const checkInDay = getDateKeyFromValue(order.createdAt);
-    const paidDay = getDateKeyFromValue(order.paidAt);
 
     if (checkInDay) {
       const day = dayByKey.get(checkInDay);
       if (day) day.checkIns += 1;
-    }
-
-    if (order.status === 'COMPLETED' && paidDay) {
-      const day = dayByKey.get(paidDay);
-      if (day) day.revenue += order.totalAmount;
     }
   });
 
@@ -293,9 +320,11 @@ export const DashboardPage: React.FC = () => {
   const navigate = useNavigate();
   const [orders, setOrders] = useState<DashboardOrder[] | null>(null);
   const [products, setProducts] = useState<DashboardProduct[] | null>(null);
+  const [revenueByDay, setRevenueByDay] = useState<DashboardRevenueDay[] | null>(null);
   const [lowStockCount, setLowStockCount] = useState<number | null>(null);
   const [ordersError, setOrdersError] = useState<string | null>(null);
   const [inventoryError, setInventoryError] = useState<string | null>(null);
+  const [revenueError, setRevenueError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   const [chartRange, setChartRange] = useState<DashboardRange>(7);
@@ -308,10 +337,12 @@ export const DashboardPage: React.FC = () => {
     setLoading(true);
     setOrdersError(null);
     setInventoryError(null);
+    setRevenueError(null);
 
-    const [ordersResult, inventoryResult] = await Promise.allSettled([
+    const [ordersResult, inventoryResult, revenueResult] = await Promise.allSettled([
       loadDashboardOrders(),
       loadDashboardInventory(),
+      loadDashboardRevenue(),
     ]);
 
     if (ordersResult.status === 'fulfilled') {
@@ -334,6 +365,15 @@ export const DashboardPage: React.FC = () => {
       showToast('error', 'Dashboard Inventori', message);
     }
 
+    if (revenueResult.status === 'fulfilled') {
+      setRevenueByDay(revenueResult.value);
+    } else {
+      const message = getErrorMessage(revenueResult.reason, 'Gagal memuat tren pendapatan.');
+      setRevenueByDay(null);
+      setRevenueError(message);
+      showToast('error', 'Dashboard Pendapatan', message);
+    }
+
     setLastUpdated(new Date());
     setLoading(false);
   }, []);
@@ -348,17 +388,13 @@ export const DashboardPage: React.FC = () => {
     orders?.filter((order) => getDateKeyFromValue(order.createdAt) === todayKey).length ?? null;
   const servicesInProgress =
     orders?.filter((order) => order.status === 'IN_PROGRESS').length ?? null;
-  const todayRevenue =
-    orders
-      ?.filter(
-        (order) =>
-          order.status === 'COMPLETED' && getDateKeyFromValue(order.paidAt) === todayKey
-      )
-      .reduce((total, order) => total + order.totalAmount, 0) ?? null;
+  const todayRevenue = revenueByDay === null
+    ? null
+    : revenueByDay.find((day) => day.paid_date === todayKey)?.total ?? 0;
 
   const trendDays = useMemo(
-    () => buildDashboardTrend(orders ?? [], chartRange),
-    [orders, chartRange]
+    () => buildDashboardTrend(orders ?? [], revenueByDay ?? [], chartRange),
+    [orders, revenueByDay, chartRange]
   );
 
   const periodTotalRevenue = useMemo(
@@ -441,18 +477,18 @@ export const DashboardPage: React.FC = () => {
 
   const openOrder = (order: DashboardOrder) => {
     if (['PENDING_ACC', 'WAITING_ACC'].includes(order.status)) {
-      navigate(`/admin/workshop/${order.id}/approval?stage=waiting_acc`);
+      navigate(`/auth-admin/workshop/${order.id}/approval?stage=waiting_acc`);
       return;
     }
     if (['READY_FOR_PICKUP', 'READY'].includes(order.status)) {
-      navigate(`/admin/workshop/${order.id}/payment`);
+      navigate(`/auth-admin/workshop/${order.id}/payment`);
       return;
     }
     if (['COMPLETED', 'CANCELLED'].includes(order.status)) {
-      navigate(`/admin/workshop/${order.id}?stage=history`);
+      navigate(`/auth-admin/workshop/${order.id}?stage=history`);
       return;
     }
-    navigate(`/admin/workshop/${order.id}?stage=${getWorkshopWorkflowStageId(order.status)}`);
+    navigate(`/auth-admin/workshop/${order.id}?stage=${getWorkshopWorkflowStageId(order.status)}`);
   };
 
   const kpiItems: KpiItem[] = [
@@ -462,7 +498,7 @@ export const DashboardPage: React.FC = () => {
       subtext: 'Check-in masuk hari ini',
       icon: <Car className="h-5 w-5 text-blue-600" />,
       iconBgClass: 'bg-blue-50',
-      onClick: () => navigate('/admin/workshop?stage=diagnosis'),
+      onClick: () => navigate('/auth-admin/workshop?stage=diagnosis'),
     },
     {
       label: 'Sedang Dikerjakan',
@@ -470,7 +506,7 @@ export const DashboardPage: React.FC = () => {
       subtext: 'Dalam proses servis',
       icon: <Wrench className="h-5 w-5 text-indigo-600" />,
       iconBgClass: 'bg-indigo-50',
-      onClick: () => navigate('/admin/workshop?stage=in_progress'),
+      onClick: () => navigate('/auth-admin/workshop?stage=in_progress'),
     },
     {
       label: 'Stok Perlu Dicek',
@@ -479,16 +515,16 @@ export const DashboardPage: React.FC = () => {
       icon: <Package className="h-5 w-5 text-amber-600" />,
       iconBgClass: 'bg-amber-50',
       highlight: lowStockCount && lowStockCount > 0 ? 'warning' : undefined,
-      onClick: () => navigate('/admin/inventory'),
+      onClick: () => navigate('/auth-admin/inventory'),
     },
     {
       label: 'Pendapatan Hari Ini',
       value: loading ? '…' : todayRevenue === null ? '—' : formatCurrency(todayRevenue),
-      subtext: 'Transaksi selesai & lunas',
+      subtext: 'Servis & penjualan sparepart',
       icon: <Wallet className="h-5 w-5 text-emerald-600" />,
       iconBgClass: 'bg-emerald-50',
       highlight: 'positive',
-      onClick: () => navigate('/admin/finance'),
+      onClick: () => navigate('/auth-admin/finance'),
     },
   ];
 
@@ -533,7 +569,7 @@ export const DashboardPage: React.FC = () => {
           </button>
           <button
             type="button"
-            onClick={() => navigate('/admin/dashboard')}
+            onClick={() => navigate('/auth-admin/dashboard')}
             className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-red-600 px-3.5 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-red-700"
           >
             <Plus className="h-4 w-4" />
@@ -644,7 +680,9 @@ export const DashboardPage: React.FC = () => {
 
           {ordersError ? (
             <p className="rounded-lg bg-red-50 p-3.5 text-xs text-red-700">{ordersError}</p>
-          ) : loading && !orders ? (
+          ) : activeMetricTab === 'revenue' && revenueError ? (
+            <p className="rounded-lg bg-red-50 p-3.5 text-xs text-red-700">{revenueError}</p>
+          ) : loading && (!orders || (activeMetricTab === 'revenue' && !revenueByDay)) ? (
             <div className="flex h-60 items-center justify-center text-xs text-slate-400">
               Memuat grafik…
             </div>
@@ -872,7 +910,7 @@ export const DashboardPage: React.FC = () => {
           <div className="mt-4 border-t border-slate-100 pt-3">
             <button
               type="button"
-              onClick={() => navigate('/admin/workshop?stage=diagnosis')}
+              onClick={() => navigate('/auth-admin/workshop?stage=diagnosis')}
               className="inline-flex w-full cursor-pointer items-center justify-between text-xs font-bold text-slate-600 transition hover:text-slate-900"
             >
               <span>Lihat antrean service workshop</span>
@@ -914,7 +952,7 @@ export const DashboardPage: React.FC = () => {
               )}
               <button
                 type="button"
-                onClick={() => navigate('/admin/workshop?stage=all')}
+                onClick={() => navigate('/auth-admin/workshop?stage=all')}
                 className="inline-flex cursor-pointer items-center gap-1 text-xs font-bold text-slate-600 transition hover:text-slate-900"
               >
                 Semua order
@@ -1054,7 +1092,7 @@ export const DashboardPage: React.FC = () => {
           <div className="mt-4 border-t border-slate-100 pt-3">
             <button
               type="button"
-              onClick={() => navigate('/admin/inventory')}
+              onClick={() => navigate('/auth-admin/inventory')}
               className="inline-flex w-full cursor-pointer items-center justify-between text-xs font-bold text-slate-600 transition hover:text-slate-900"
             >
               <span>Kelola stok inventori</span>

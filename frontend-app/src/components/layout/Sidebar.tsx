@@ -7,6 +7,7 @@ import {
   Package,
   DollarSign,
   History,
+  ShoppingCart,
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -23,10 +24,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   const isCollapsed = externalIsCollapsed ?? internalIsCollapsed;
   const isHistoryActive =
-    location.pathname === '/admin/history' ||
+    location.pathname === '/auth-admin/history' ||
     new URLSearchParams(location.search).get('stage') === 'history';
   const isWorkshopActive =
-    location.pathname.startsWith('/admin/workshop') && !isHistoryActive;
+    location.pathname.startsWith('/auth-admin/workshop') && !isHistoryActive;
 
   const handleToggle = () => {
     if (onToggle) {
@@ -37,12 +38,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
   };
 
   const navItems = [
-    { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, path: '/admin/dashboard' },
-    { id: 'reception', label: 'Reception & Check-in', icon: ClipboardList, path: '/admin/reception' },
-    { id: 'workshop', label: 'Service Workshop', icon: Wrench, path: '/admin/workshop?stage=diagnosis' },
-    { id: 'history', label: 'Riwayat Workshop', icon: History, path: '/admin/history' },
-    { id: 'inventory', label: 'Inventory & Katalog', icon: Package, path: '/admin/inventory' },
-    { id: 'finance', label: 'Laporan Keuangan', icon: DollarSign, path: '/admin/finance' },
+    { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, path: '/auth-admin/dashboard' },
+    { id: 'reception', label: 'Reception & Check-in', icon: ClipboardList, path: '/auth-admin/reception' },
+    { id: 'workshop', label: 'Service Workshop', icon: Wrench, path: '/auth-admin/workshop?stage=diagnosis' },
+    { id: 'history', label: 'Riwayat Workshop', icon: History, path: '/auth-admin/history' },
+    { id: 'inventory', label: 'Inventory & Katalog', icon: Package, path: '/auth-admin/inventory' },
+    { id: 'sales', label: 'Penjualan Sparepart', icon: ShoppingCart, path: '/auth-admin/sales' },
+    { id: 'finance', label: 'Laporan Keuangan', icon: DollarSign, path: '/auth-admin/finance' },
   ];
 
   return (

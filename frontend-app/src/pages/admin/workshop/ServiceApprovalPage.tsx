@@ -192,8 +192,8 @@ export const ServiceApprovalPage: React.FC = () => {
 
       navigate(
         actionStatus === 'IN_PROGRESS'
-          ? '/admin/workshop?stage=in_progress'
-          : '/admin/history'
+          ? '/auth-admin/workshop?stage=in_progress'
+          : '/auth-admin/history'
       );
     } catch (err) {
       console.error('Gagal menyimpan ACC:', err);
@@ -253,8 +253,8 @@ export const ServiceApprovalPage: React.FC = () => {
             type="button"
             onClick={() =>
               returnStage === 'history'
-                ? navigate('/admin/history')
-                : navigate(`/admin/workshop?stage=${returnStage}`)
+                ? navigate('/auth-admin/history')
+                : navigate(`/auth-admin/workshop?stage=${returnStage}`)
             }
             className="p-2 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-xl transition shadow-2xs flex items-center justify-center group cursor-pointer"
             title="Kembali ke Daftar Workshop"

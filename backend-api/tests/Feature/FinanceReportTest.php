@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Expense;
 use App\Models\OrderItem;
 use App\Models\Product;
+use App\Models\RetailSale;
 use App\Models\ServiceOrder;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -104,6 +105,77 @@ class FinanceReportTest extends TestCase
             ->assertJsonPath('payments_pagination.current_page', 3)
             ->assertJsonPath('payments_pagination.per_page', 5)
             ->assertJsonPath('payments_pagination.total', 25);
+    }
+
+    public function test_retail_sales_are_included_in_income_hpp_and_payment_history(): void
+    {
+        Sanctum::actingAs(User::factory()->create());
+        $product = Product::create([
+            'sku' => 'SP-RETAIL-REPORT',
+            'name' => 'Filter Udara',
+            'type' => 'sparepart',
+            'cost_price' => 60000,
+            'selling_price' => 150000,
+            'stock' => 10,
+        ]);
+        $sale = RetailSale::create([
+            'sale_code' => 'POS-REPORT-1',
+            'customer_name' => 'Pembeli Retail',
+            'total_amount' => 300000,
+            'payment_method' => 'QRIS',
+            'amount_received' => 300000,
+            'change_amount' => 0,
+            'paid_at' => now(),
+        ]);
+        $sale->items()->create([
+            'product_id' => $product->id,
+            'product_sku' => $product->sku,
+            'product_name' => $product->name,
+            'quantity' => 2,
+            'unit_price' => 150000,
+            'unit_cost' => 50000,
+            'subtotal' => 300000,
+        ]);
+        $product->update(['cost_price' => 90000]);
+
+        $this->getJson('/api/finance/report')
+            ->assertOk()
+            ->assertJsonPath('summary.total_income', 300000)
+            ->assertJsonPath('summary.total_hpp', 100000)
+            ->assertJsonPath('summary.gross_profit', 200000)
+            ->assertJsonPath('payments.0.transaction_code', 'POS-REPORT-1')
+            ->assertJsonPath('payments.0.transaction_type', 'SPAREPART')
+            ->assertJsonPath('payments.0.detail', 'Pembeli Retail');
+    }
+
+    public function test_revenue_trend_combines_paid_service_and_retail_revenue_per_day(): void
+    {
+        Sanctum::actingAs(User::factory()->create());
+        $paidAt = now()->setTime(12, 0);
+        ServiceOrder::create([
+            'order_code' => 'ORDER-TREND-1',
+            'plate_number' => 'AB 1234 CD',
+            'initial_complaint' => 'Servis',
+            'status' => 'COMPLETED',
+            'total_amount' => 125000,
+            'payment_method' => 'CASH',
+            'amount_received' => 125000,
+            'paid_at' => $paidAt,
+        ]);
+        RetailSale::create([
+            'sale_code' => 'POS-TREND-1',
+            'total_amount' => 75000,
+            'payment_method' => 'TRANSFER',
+            'amount_received' => 75000,
+            'change_amount' => 0,
+            'paid_at' => $paidAt,
+        ]);
+        $date = $paidAt->toDateString();
+
+        $this->getJson("/api/finance/revenue-trend?from_date={$date}&to_date={$date}")
+            ->assertOk()
+            ->assertJsonPath('daily_revenue.0.paid_date', $date)
+            ->assertJsonPath('daily_revenue.0.total', 200000);
     }
 
     public function test_admin_can_record_an_expense_and_invalid_amount_is_rejected(): void

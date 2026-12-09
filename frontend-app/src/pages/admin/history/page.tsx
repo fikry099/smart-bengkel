@@ -93,11 +93,11 @@ export const HistoryPage: React.FC = () => {
 
   const openOrder = (order: any) => {
     if (order.status === 'COMPLETED') {
-      navigate(`/admin/workshop/${order.id}/payment?stage=history&viewStage=ready`);
+      navigate(`/auth-admin/workshop/${order.id}/payment?stage=history&viewStage=ready`);
       return;
     }
 
-    navigate(`/admin/workshop/${order.id}?stage=history`);
+    navigate(`/auth-admin/workshop/${order.id}?stage=history`);
   };
 
   return (

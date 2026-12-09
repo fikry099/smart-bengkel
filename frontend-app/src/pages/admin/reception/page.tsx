@@ -115,7 +115,7 @@ export const ReceptionPage: React.FC = () => {
         whatsapp_number: whatsappNumber,
         customer_address: customerAddress, // Sertakan alamat dalam payload
         vehicle_brand_model: vehicleBrandModel,
-        current_mileage_km: currentMileageKm ? parseInt(currentMileageKm) : null,
+        current_mileage_km: currentMileageKm ? parseInt(currentMileageKm.replace(/\./g, ''), 10) : null,
         initial_complaint: initialComplaint,
         check_in_date: checkInDate,
         queue_type: queueType,
@@ -130,7 +130,7 @@ export const ReceptionPage: React.FC = () => {
       showToast('success', 'Work Order Disimpan!', `Kode: ${orderCode}`);
 
       setTimeout(() => {
-        window.location.href = '/admin/workshop';
+        window.location.href = '/auth-admin/workshop';
       }, 1500);
     } catch (err: any) {
       const validationErrors = Object.values(err.response?.data?.errors || {}).flat();
@@ -207,7 +207,7 @@ export const ReceptionPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() =>
-                      navigate(`/admin/history?search=${encodeURIComponent(plateNumber.trim())}`)
+                      navigate(`/auth-admin/history?search=${encodeURIComponent(plateNumber.trim())}`)
                     }
                     className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-red-600 bg-red-600 px-4 py-2.5 text-[11px] font-bold text-white shadow-sm shadow-red-600/25 transition hover:bg-red-700 cursor-pointer"
                   >
@@ -256,9 +256,13 @@ export const ReceptionPage: React.FC = () => {
               <div>
                 <label className="block text-[11px] font-bold text-slate-700 mb-1">Kilometer (KM)</label>
                 <input
-                  type="number"
+                  type="text"
+                  inputMode="numeric"
                   value={currentMileageKm}
-                  onChange={(e) => setCurrentMileageKm(e.target.value)}
+                  onChange={(e) => {
+                    const digitsOnly = e.target.value.replace(/\D/g, '');
+                    setCurrentMileageKm(digitsOnly.replace(/\B(?=(\d{3})+(?!\d))/g, '.'));
+                  }}
                   placeholder="128450"
                   className="w-full bg-[#F4F5F3] border border-slate-300 rounded-xl py-2.5 px-3 text-xs font-medium text-slate-900 focus:outline-hidden focus:border-red-600 focus:bg-white transition"
                 />

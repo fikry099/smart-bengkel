@@ -4,8 +4,21 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/png" href="/BASaja.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#1e293b" />
+    <script>
+      (() => {
+        const isAdminApp = window.location.pathname.startsWith('/auth-admin')
+        const manifest = document.createElement('link')
+        manifest.rel = 'manifest'
+        manifest.href = isAdminApp ? '/admin.webmanifest' : '/customer.webmanifest'
+        document.head.appendChild(manifest)
+        document.querySelector('meta[name="theme-color"]')?.setAttribute(
+          'content',
+          isAdminApp ? '#b91c1c' : '#1e293b',
+        )
+      })()
+    </script>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta

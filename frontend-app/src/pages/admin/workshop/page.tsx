@@ -64,17 +64,17 @@ export const WorkshopPage: React.FC<WorkshopPageProps> = ({ initialStage }) => {
   // Navigasi ke halaman detail pengerjaan
   const handleSelectOrder = (order: any) => {
     if (order.status === 'COMPLETED') {
-      navigate(`/admin/workshop/${order.id}/payment?stage=history&viewStage=ready`);
+      navigate(`/auth-admin/workshop/${order.id}/payment?stage=history&viewStage=ready`);
       return;
     }
 
-    navigate(`/admin/workshop/${order.id}?stage=${activeStage.id}`);
+    navigate(`/auth-admin/workshop/${order.id}?stage=${activeStage.id}`);
   };
 
   const handlePrimaryAction = (order: any) => {
     if (order.status === 'QUEUED') {
       API.patch(`/workshop/orders/${order.id}/status`, { status: 'INSPECTING' })
-        .then(() => navigate(`/admin/workshop/${order.id}?stage=diagnosis`))
+        .then(() => navigate(`/auth-admin/workshop/${order.id}?stage=diagnosis`))
         .catch((err: any) => {
           showToast(
             'error',
@@ -86,12 +86,12 @@ export const WorkshopPage: React.FC<WorkshopPageProps> = ({ initialStage }) => {
     }
 
     if (['PENDING_ACC', 'WAITING_ACC'].includes(order.status)) {
-      navigate(`/admin/workshop/${order.id}/approval?stage=waiting_acc`);
+      navigate(`/auth-admin/workshop/${order.id}/approval?stage=waiting_acc`);
       return;
     }
 
     if (['READY_FOR_PICKUP', 'READY'].includes(order.status)) {
-      navigate(`/admin/workshop/${order.id}/payment`);
+      navigate(`/auth-admin/workshop/${order.id}/payment`);
       return;
     }
 
@@ -100,14 +100,14 @@ export const WorkshopPage: React.FC<WorkshopPageProps> = ({ initialStage }) => {
 
   const handleStageSelect = (stageId: string) => {
     if (stageId === 'history') {
-      navigate('/admin/history');
+      navigate('/auth-admin/history');
       return;
     }
     setSearchParams({ stage: stageId });
   };
 
   if (activeStage.id === 'history') {
-    return <Navigate to="/admin/history" replace />;
+    return <Navigate to="/auth-admin/history" replace />;
   }
 
   return (

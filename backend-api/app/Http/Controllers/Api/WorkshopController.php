@@ -338,6 +338,7 @@ class WorkshopController extends Controller
             'payment_method' => ['required', Rule::in(['CASH', 'TRANSFER', 'QRIS'])],
             'amount_received' => 'required|numeric|min:0|max:9999999999.99',
             'payment_reference' => 'nullable|string|max:100',
+            'receipt_note' => 'nullable|string|max:2000',
         ]);
 
         return DB::transaction(function () use ($validated, $orderId) {
@@ -375,6 +376,8 @@ class WorkshopController extends Controller
             $order->payment_reference = $validated['payment_method'] === 'CASH'
                 ? null
                 : ($validated['payment_reference'] ?? null);
+            $receiptNote = trim($validated['receipt_note'] ?? '');
+            $order->receipt_note = $receiptNote !== '' ? $receiptNote : null;
             $order->paid_at = now();
             $order->status = 'COMPLETED';
             $order->save();

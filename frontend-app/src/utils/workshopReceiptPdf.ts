@@ -3,6 +3,7 @@ import autoTable from 'jspdf-autotable';
 import {
   asReceiptNumber,
   formatWorkshopReceiptDate,
+  getWorkshopReceiptNote,
   getWorkshopReceiptLines,
   workshopReceiptCompany,
 } from './workshopReceiptData';
@@ -41,18 +42,6 @@ const createReceiptLogoData = async (source: Blob) => {
     URL.revokeObjectURL(imageUrl);
   }
 };
-
-const getReceiptNotes = (order: WorkshopReceiptOrder) =>
-  [
-    order.initial_complaint,
-    order.inspection_notes,
-    order.additional_notes,
-    order.user_acc_notes,
-  ]
-    .filter((note, index, allNotes): note is string =>
-      Boolean(note && allNotes.indexOf(note) === index)
-    )
-    .join('\n');
 
 const addReceiptTable = (
   doc: jsPDF,
@@ -283,7 +272,7 @@ export const downloadWorkshopReceiptPdf = async (order: WorkshopReceiptOrder) =>
     },
   });
 
-  const noteText = getReceiptNotes(order);
+  const noteText = getWorkshopReceiptNote(order);
   const noteLines = doc.splitTextToSize(noteText || '-', contentWidth - 8);
   const noteHeight = Math.max(15, 8 + noteLines.length * 3.8);
   const attentionLines = doc.splitTextToSize(workshopReceiptCompany.attention, 104);

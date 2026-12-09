@@ -29,6 +29,7 @@ export interface WorkshopReceiptOrder {
   vehicle_brand_model?: string | null;
   plate_number?: string | null;
   current_mileage_km?: number | string | null;
+  receipt_note?: string | null;
   initial_complaint?: string | null;
   inspection_notes?: string | null;
   additional_notes?: string | null;
@@ -80,6 +81,9 @@ export const formatWorkshopReceiptDate = (value?: string | null) => {
     year: 'numeric',
   }).format(date);
 };
+
+export const getWorkshopReceiptNote = (order: WorkshopReceiptOrder) =>
+  order.receipt_note?.trim() || '';
 
 const getOrderItems = (order: WorkshopReceiptOrder) => {
   const items = [order.items, order.details, order.order_items].find(

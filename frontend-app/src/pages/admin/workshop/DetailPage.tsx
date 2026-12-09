@@ -45,7 +45,7 @@ export const WorkshopDetailPage: React.FC = () => {
         setAdditionalNotes(orderData.additional_notes || orderData.inspection_notes || '');
       } else {
         showToast('error', 'Tidak Ditemukan', 'Data antrean tidak ditemukan.');
-        navigate('/admin/workshop');
+        navigate('/auth-admin/workshop');
       }
     } catch (err: any) {
       try {
@@ -58,7 +58,7 @@ export const WorkshopDetailPage: React.FC = () => {
           setAdditionalNotes(found.additional_notes || found.inspection_notes || '');
         } else {
           showToast('error', 'Tidak Ditemukan', 'Data antrean tidak ditemukan.');
-          navigate('/admin/workshop');
+          navigate('/auth-admin/workshop');
         }
       } catch (e) {
         showToast('error', 'Gagal', 'Gagal memuat detail antrean servis.');
@@ -217,7 +217,7 @@ export const WorkshopDetailPage: React.FC = () => {
 
       showToast('success', 'Status Berubah!', msg);
       if (nextStatus === 'PENDING_ACC') {
-        navigate('/admin/workshop?stage=waiting_acc');
+        navigate('/auth-admin/workshop?stage=waiting_acc');
       }
     } catch (err: any) {
       showToast('error', 'Gagal', 'Tidak dapat memperbarui status pengerjaan.');
@@ -309,7 +309,7 @@ export const WorkshopDetailPage: React.FC = () => {
       return;
     }
 
-    navigate('/admin/workshop?stage=ready');
+    navigate('/auth-admin/workshop?stage=ready');
   };
 
   if (loading) {
@@ -463,8 +463,8 @@ export const WorkshopDetailPage: React.FC = () => {
             type="button"
             onClick={() =>
               returnStage === 'history'
-                ? navigate('/admin/history')
-                : navigate(`/admin/workshop?stage=${returnStage}`)
+                ? navigate('/auth-admin/history')
+                : navigate(`/auth-admin/workshop?stage=${returnStage}`)
             }
             className="p-2 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-xl transition shadow-2xs flex items-center justify-center group cursor-pointer"
             title={returnStage === 'history' ? 'Kembali ke Riwayat Workshop' : 'Kembali ke Daftar Workshop'}

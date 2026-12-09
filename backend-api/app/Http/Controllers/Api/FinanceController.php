@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Expense;
+use App\Models\RetailSale;
 use App\Models\ServiceOrder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -24,7 +25,9 @@ class FinanceController extends Controller
             ->whereNotNull('paid_at')
             ->whereNotNull('payment_method');
 
-        $totalIncome = (clone $paidOrders)->sum('total_amount');
+        $totalServiceIncome = (clone $paidOrders)->sum('total_amount');
+        $totalRetailIncome = RetailSale::sum('total_amount');
+        $totalIncome = (float) $totalServiceIncome + (float) $totalRetailIncome;
         $totalHpp = DB::table('order_items')
             ->join('service_orders', 'service_orders.id', '=', 'order_items.service_order_id')
             ->join('products', 'products.id', '=', 'order_items.product_id')
@@ -33,19 +36,19 @@ class FinanceController extends Controller
             ->whereNotNull('service_orders.payment_method')
             ->where('order_items.item_type', 'sparepart')
             ->sum(DB::raw('products.cost_price * order_items.quantity'));
+        $totalRetailHpp = DB::table('retail_sale_items')
+            ->sum(DB::raw('unit_cost * quantity'));
+        $totalHpp = (float) $totalHpp + (float) $totalRetailHpp;
         $totalExpenses = Expense::sum('amount');
 
-        $payments = (clone $paidOrders)
-            ->select([
-                'id',
-                'order_code',
-                'plate_number',
-                'total_amount',
-                'payment_method',
-                'amount_received',
-                'change_amount',
-                'paid_at',
-            ])
+        $workshopPayments = (clone $paidOrders)->selectRaw(
+            "id, order_code as transaction_code, plate_number as detail, 'SERVICE' as transaction_type, total_amount, payment_method, amount_received, change_amount, paid_at"
+        );
+        $retailPayments = RetailSale::query()->selectRaw(
+            "id, sale_code as transaction_code, customer_name as detail, 'SPAREPART' as transaction_type, total_amount, payment_method, amount_received, change_amount, paid_at"
+        );
+        $payments = DB::query()
+            ->fromSub($workshopPayments->unionAll($retailPayments), 'payments')
             ->orderByDesc('paid_at')
             ->orderByDesc('id')
             ->paginate(
@@ -54,6 +57,13 @@ class FinanceController extends Controller
                 'payments_page',
                 $validated['payments_page'] ?? 1
             );
+        $payments->getCollection()->transform(static function ($payment) {
+            $payment->total_amount = number_format((float) $payment->total_amount, 2, '.', '');
+            $payment->amount_received = number_format((float) $payment->amount_received, 2, '.', '');
+            $payment->change_amount = number_format((float) $payment->change_amount, 2, '.', '');
+
+            return $payment;
+        });
         $expenses = Expense::query()
             ->orderByDesc('expense_date')
             ->orderByDesc('id')
@@ -90,6 +100,38 @@ class FinanceController extends Controller
                 'from' => $expenses->firstItem(),
                 'to' => $expenses->lastItem(),
             ],
+        ]);
+    }
+
+    public function revenueTrend(Request $request)
+    {
+        $validated = $request->validate([
+            'from_date' => ['required', 'date_format:Y-m-d'],
+            'to_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:from_date'],
+        ]);
+
+        $start = $validated['from_date'].' 00:00:00';
+        $end = $validated['to_date'].' 23:59:59';
+        $workshopIncome = ServiceOrder::query()
+            ->where('status', 'COMPLETED')
+            ->whereNotNull('payment_method')
+            ->whereBetween('paid_at', [$start, $end])
+            ->selectRaw('DATE(paid_at) as paid_date, SUM(total_amount) as amount')
+            ->groupByRaw('DATE(paid_at)');
+        $retailIncome = RetailSale::query()
+            ->whereBetween('paid_at', [$start, $end])
+            ->selectRaw('DATE(paid_at) as paid_date, SUM(total_amount) as amount')
+            ->groupByRaw('DATE(paid_at)');
+
+        $dailyIncome = DB::query()
+            ->fromSub($workshopIncome->unionAll($retailIncome), 'income')
+            ->selectRaw('paid_date, SUM(amount) as total')
+            ->groupBy('paid_date')
+            ->orderBy('paid_date')
+            ->get();
+
+        return response()->json([
+            'daily_revenue' => $dailyIncome,
         ]);
     }
 

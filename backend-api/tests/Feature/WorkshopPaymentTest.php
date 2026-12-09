@@ -20,13 +20,17 @@ class WorkshopPaymentTest extends TestCase
         $this->postJson("/api/workshop/orders/{$order->id}/payment", [
             'payment_method' => 'CASH',
             'amount_received' => 250000,
+            'receipt_note' => 'Penggantian oli dan filter.',
         ])->assertOk()
             ->assertJsonPath('order.status', 'COMPLETED')
-            ->assertJsonPath('order.payment_method', 'CASH');
+            ->assertJsonPath('order.payment_method', 'CASH')
+            ->assertJsonPath('order.receipt_note', 'Penggantian oli dan filter.');
 
         $order->refresh();
         $this->assertSame('250000.00', $order->amount_received);
         $this->assertSame('10000.00', $order->change_amount);
+        $this->assertSame('Penggantian oli dan filter.', $order->receipt_note);
+        $this->assertSame('Test complaint', $order->initial_complaint);
         $this->assertNull($order->payment_reference);
         $this->assertNotNull($order->paid_at);
     }

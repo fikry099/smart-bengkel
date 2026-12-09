@@ -19,6 +19,7 @@ class ServiceOrder extends Model
         'initial_complaint',
         'inspection_notes',
         'additional_notes',
+        'receipt_note',
         'user_budget_limit',
         'user_acc_notes',
         'estimated_days',

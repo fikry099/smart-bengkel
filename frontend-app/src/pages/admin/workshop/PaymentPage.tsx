@@ -44,6 +44,9 @@ const formatCurrency = (amount: number) =>
     maximumFractionDigits: 0,
   }).format(amount);
 
+const formatThousands = (value: string) =>
+  value.replace(/\D/g, '').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+
 const formatDateTime = (value?: string | null) => {
   if (!value) return '-';
   const date = new Date(value);
@@ -72,7 +75,7 @@ export const PaymentPage: React.FC = () => {
   const returnStage = searchParams.get('stage') || 'ready';
   const viewedStage = getWorkshopWorkflowStageIdFromQuery(searchParams.get('viewStage'));
   const returnToList =
-    returnStage === 'history' ? '/admin/history' : '/admin/workshop?stage=ready';
+    returnStage === 'history' ? '/auth-admin/history' : '/auth-admin/workshop?stage=ready';
   const [order, setOrder] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -80,6 +83,7 @@ export const PaymentPage: React.FC = () => {
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('CASH');
   const [amountReceived, setAmountReceived] = useState('');
   const [paymentReference, setPaymentReference] = useState('');
+  const [receiptNote, setReceiptNote] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -135,7 +139,7 @@ export const PaymentPage: React.FC = () => {
 
   const isPaidHistoryView = order?.status === 'COMPLETED' && viewedStage === 'ready';
   const amountDue = Number(order?.total_amount || 0);
-  const receivedAmount = Number(amountReceived || 0);
+  const receivedAmount = Number(amountReceived.replace(/\./g, '') || 0);
   const changeAmount = Math.max(0, receivedAmount - amountDue);
   const approvalHistory = Array.isArray(order?.approved_items) ? order.approved_items : [];
   const rawItems = [order?.items, order?.details, order?.order_items].find(
@@ -206,6 +210,7 @@ export const PaymentPage: React.FC = () => {
         payment_method: paymentMethod,
         amount_received: paymentMethod === 'CASH' ? receivedAmount : amountDue,
         payment_reference: paymentMethod === 'CASH' ? null : paymentReference.trim() || null,
+        receipt_note: receiptNote.trim() || null,
       });
 
       const paidOrder = paymentResponse.data?.order || {
@@ -215,6 +220,7 @@ export const PaymentPage: React.FC = () => {
         amount_received: paymentMethod === 'CASH' ? receivedAmount : amountDue,
         change_amount: paymentMethod === 'CASH' ? changeAmount : 0,
         payment_reference: paymentMethod === 'CASH' ? null : paymentReference.trim() || null,
+        receipt_note: receiptNote.trim() || null,
         paid_at: new Date().toISOString(),
       };
 
@@ -230,7 +236,7 @@ export const PaymentPage: React.FC = () => {
         );
       }
 
-      navigate('/admin/history');
+      navigate('/auth-admin/history');
     } catch (err: any) {
       const validationErrors = Object.values(err.response?.data?.errors || {}).flat();
       showToast(
@@ -577,11 +583,10 @@ export const PaymentPage: React.FC = () => {
                 <span className="shrink-0 pl-3 text-xs font-bold text-slate-400">Rp</span>
                 <input
                   id="amount-received"
-                  type="number"
-                  min={amountDue}
-                  step="0.01"
-                  value={amountReceived}
-                  onChange={(event) => setAmountReceived(event.target.value)}
+                  type="text"
+                  inputMode="numeric"
+                  value={formatThousands(amountReceived)}
+                  onChange={(event) => setAmountReceived(formatThousands(event.target.value))}
                   className="w-full min-w-0 bg-transparent py-2.5 pl-2 pr-3 text-sm font-bold text-slate-900 outline-none"
                   required
                 />
@@ -616,6 +621,21 @@ export const PaymentPage: React.FC = () => {
               </p>
             </div>
           )}
+
+          <div className="space-y-2">
+            <label htmlFor="receipt-note" className="text-xs font-bold text-slate-700">
+              Catatan nota <span className="font-medium text-slate-400">(opsional)</span>
+            </label>
+            <textarea
+              id="receipt-note"
+              maxLength={2000}
+              rows={3}
+              value={receiptNote}
+              onChange={(event) => setReceiptNote(event.target.value)}
+              placeholder="Catatan yang ingin dicantumkan pada nota"
+              className="w-full resize-y rounded-xl border border-slate-300 bg-[#F4F5F3] px-3 py-2.5 text-xs font-medium text-slate-900 outline-none transition focus:border-red-600 focus:bg-white"
+            />
+          </div>
 
           <button
             type="submit"

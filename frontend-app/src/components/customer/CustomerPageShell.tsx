@@ -7,7 +7,7 @@ interface Props {
 }
 
 export const CustomerPageShell: React.FC<Props> = ({ title, description, children }) => (
-  <section className="w-full max-w-5xl mx-auto space-y-5 animate-in fade-in duration-300">
+  <section className="w-full max-w-7xl mx-auto space-y-5 animate-in fade-in duration-300">
     <header className={description ? 'space-y-1' : undefined}>
       <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900">{title}</h2>
       {description && <p className="text-sm text-slate-500">{description}</p>}

@@ -40,7 +40,7 @@ export const WorkshopProcessStepper: React.FC<WorkshopProcessStepperProps> = ({
 
   const openPreviousStage = (stageId: WorkshopWorkflowStageId) => {
     const query = `stage=${returnStage || currentStage}&viewStage=${stageId}`;
-    const orderPath = `/admin/workshop/${orderId}`;
+    const orderPath = `/auth-admin/workshop/${orderId}`;
 
     switch (stageId) {
       case 'waiting_acc':

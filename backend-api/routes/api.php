@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\CustomerPortalController;
 use App\Http\Controllers\Api\FinanceController;
 use App\Http\Controllers\Api\ProductController;
 use App\Http\Controllers\Api\ReceptionController;
+use App\Http\Controllers\Api\RetailSalesController;
 use App\Http\Controllers\Api\VehicleController;
 use App\Http\Controllers\Api\WorkshopController;
 use Illuminate\Support\Facades\Route;
@@ -34,7 +35,12 @@ Route::middleware(['auth:sanctum', 'admin'])->group(function () {
 
     // Laporan keuangan & pencatatan pengeluaran
     Route::get('/finance/report', [FinanceController::class, 'report']);
+    Route::get('/finance/revenue-trend', [FinanceController::class, 'revenueTrend']);
     Route::post('/finance/expenses', [FinanceController::class, 'storeExpense']);
+
+    // Penjualan sparepart tanpa membuat service order atau data kendaraan.
+    Route::get('/retail-sales', [RetailSalesController::class, 'index']);
+    Route::post('/retail-sales', [RetailSalesController::class, 'store']);
 
     // POS Admin Routes (Reception & Vehicle)
     Route::get('/vehicles/search/{plateNumber}', [VehicleController::class, 'searchByPlate']);

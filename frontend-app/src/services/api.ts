@@ -3,7 +3,7 @@ import axios from 'axios';
 const createApiClient = (
   tokenKey: 'token' | 'customer_token',
   userKey: 'user' | 'customer_user',
-  protectedPath: '/admin' | '/customer',
+  protectedPath: '/auth-admin' | '/customer',
   loginPath: '/auth-admin' | '/auth',
 ) => {
   const client = axios.create({
@@ -43,7 +43,7 @@ const createApiClient = (
   return client;
 };
 
-const API = createApiClient('token', 'user', '/admin', '/auth-admin');
+const API = createApiClient('token', 'user', '/auth-admin', '/auth-admin');
 export const CustomerAPI = createApiClient('customer_token', 'customer_user', '/customer', '/auth');
 
 export default API;

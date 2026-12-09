@@ -30,6 +30,9 @@ interface ItemDiagnosisFormProps {
   isReadOnly: boolean;
 }
 
+const formatThousands = (value: string | number) =>
+  String(value).replace(/\D/g, '').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+
 export const ItemDiagnosisForm: React.FC<ItemDiagnosisFormProps> = ({
   items,
   onAddItem,
@@ -68,11 +71,11 @@ export const ItemDiagnosisForm: React.FC<ItemDiagnosisFormProps> = ({
     to: 0,
   });
 
-  const [costInput, setCostInput] = useState(additionalCost ? String(additionalCost) : '');
+  const [costInput, setCostInput] = useState(additionalCost ? formatThousands(additionalCost) : '');
   const [reasonInput, setReasonInput] = useState(additionalCostReason || '');
 
   useEffect(() => {
-    setCostInput(additionalCost ? String(additionalCost) : '');
+    setCostInput(additionalCost ? formatThousands(additionalCost) : '');
     setReasonInput(additionalCostReason || '');
   }, [additionalCost, additionalCostReason]);
 
@@ -185,7 +188,7 @@ export const ItemDiagnosisForm: React.FC<ItemDiagnosisFormProps> = ({
   };
 
   const handleApplyAdditionalCost = () => {
-    const costVal = parseFloat(costInput) || 0;
+    const costVal = parseInt(costInput.replace(/\./g, ''), 10) || 0;
     onSaveAdditionalCost(costVal, reasonInput);
   };
 
@@ -349,11 +352,12 @@ export const ItemDiagnosisForm: React.FC<ItemDiagnosisFormProps> = ({
             className="flex-1 bg-white border border-slate-200 rounded-lg py-1.5 px-2.5 text-xs font-medium text-slate-900 focus:outline-none focus:border-red-600 disabled:opacity-60"
           />
           <input
-            type="number"
+            type="text"
+            inputMode="numeric"
             disabled={isReadOnly}
             placeholder="Nominal (Rp)"
             value={costInput}
-            onChange={(e) => setCostInput(e.target.value)}
+            onChange={(e) => setCostInput(formatThousands(e.target.value))}
             className="w-28 bg-white border border-slate-200 rounded-lg py-1.5 px-2.5 text-xs font-medium text-slate-900 focus:outline-none focus:border-red-600 disabled:opacity-60"
           />
           {!isReadOnly && (
