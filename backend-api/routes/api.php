@@ -32,6 +32,8 @@ Route::post('/customer/verify-otp', [CustomerAuthController::class, 'verifyOtp']
 Route::middleware(['auth:sanctum', 'admin'])->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::get('/me', [AuthController::class, 'me']);
+    Route::put('/profile', [AuthController::class, 'updateProfile']);
+    Route::put('/change-password', [AuthController::class, 'changePassword'])->middleware('throttle:5,1');
 
     // Laporan keuangan & pencatatan pengeluaran
     Route::get('/finance/report', [FinanceController::class, 'report']);

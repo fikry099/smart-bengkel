@@ -547,16 +547,20 @@ export const SalesPage: React.FC = () => {
             {paymentMethod === 'CASH' && (
               <label className="block space-y-1.5">
                 <span className="text-xs font-bold text-slate-700">Uang diterima</span>
-                <input
-                  type="number"
-                  min={cartTotal}
-                  step="1"
-                  value={cashReceived}
-                  onChange={(event) => setCashReceived(event.target.value)}
-                  disabled={cart.length === 0}
-                  placeholder="Masukkan nominal pembayaran"
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs outline-none focus:border-red-500 disabled:bg-slate-100"
-                />
+                <div className={`flex items-center rounded-xl border border-slate-200 transition focus-within:border-red-500 ${
+                  cart.length === 0 ? 'bg-slate-100' : 'bg-white'
+                }`}>
+                  <span className="shrink-0 pl-3 text-sm font-bold text-slate-400">Rp</span>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={cashReceived === '' ? '' : Number(cashReceived).toLocaleString('id-ID')}
+                    onChange={(event) => setCashReceived(event.target.value.replace(/\D/g, ''))}
+                    disabled={cart.length === 0}
+                    placeholder="Masukkan nominal pembayaran"
+                    className="w-full min-w-0 bg-transparent px-3 py-3 text-base font-semibold outline-none"
+                  />
+                </div>
               </label>
             )}
 
@@ -566,9 +570,9 @@ export const SalesPage: React.FC = () => {
                 <span className="font-extrabold text-slate-900">{formatCurrency(cartTotal)}</span>
               </div>
               {paymentMethod === 'CASH' && (
-                <div className="flex justify-between text-xs text-slate-600">
-                  <span>Kembalian</span>
-                  <span className="font-bold text-slate-900">{formatCurrency(changeAmount)}</span>
+                <div className="flex items-center justify-between gap-3 rounded-xl bg-emerald-50 px-3 py-2.5">
+                  <span className="text-sm font-bold text-emerald-800">Kembalian</span>
+                  <span className="text-lg font-black text-emerald-800">{formatCurrency(changeAmount)}</span>
                 </div>
               )}
             </div>

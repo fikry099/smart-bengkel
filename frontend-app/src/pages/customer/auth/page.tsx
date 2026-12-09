@@ -206,7 +206,7 @@ export const CustomerAuthPage: React.FC = () => {
           </div>
         </div>
 
-        <div className="w-full max-w-md mx-auto space-y-6 my-auto">
+        <div className="w-full max-w-md mx-auto space-y-6 my-auto -translate-y-14 lg:translate-y-0">
           
           {/* Dynamic Header Text (Tengah/Center Align) */}
           <div className="text-center space-y-2">
@@ -218,7 +218,7 @@ export const CustomerAuthPage: React.FC = () => {
               <img
                 src="/BAS-icon.png"
                 alt="Bekti Auto Solution Logo"
-                className="h-32 w-32 object-contain"
+                className="h-40 w-40 object-contain"
               />
             </Link>
             <span className="inline-block bg-slate-200/80 text-slate-700 px-4 py-1.5 rounded-full text-[11px] font-bold tracking-wider uppercase mb-1">

@@ -73,6 +73,17 @@ export interface CustomerServiceOrder {
   items: CustomerOrderItem[];
 }
 
+export interface CustomerNotification {
+  id: string;
+  orderId: number;
+  title: string;
+  description: string;
+  createdAt: string;
+  href: string;
+  status: string;
+  requiresAction: boolean;
+}
+
 export async function fetchCustomerProfile(): Promise<CustomerProfile> {
   const response = await CustomerAPI.get<{ customer: CustomerProfile }>('/customer/profile');
   return response.data.customer;
@@ -118,6 +129,41 @@ export async function fetchActiveServices(): Promise<CustomerServiceOrder[]> {
 export async function fetchServiceHistory(): Promise<CustomerServiceOrder[]> {
   const response = await CustomerAPI.get<{ history: CustomerServiceOrder[] }>('/customer/history');
   return response.data.history;
+}
+
+export async function fetchCustomerNotifications(): Promise<CustomerNotification[]> {
+  const [activeOrders, history] = await Promise.all([
+    fetchActiveServices(),
+    fetchServiceHistory(),
+  ]);
+  const ordersById = new Map<number, CustomerServiceOrder>();
+
+  [...history, ...activeOrders].forEach((order) => {
+    const currentOrder = ordersById.get(order.id);
+    if (!currentOrder || new Date(order.updated_at) >= new Date(currentOrder.updated_at)) {
+      ordersById.set(order.id, order);
+    }
+  });
+
+  return [...ordersById.values()]
+    .sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime())
+    .map((order) => {
+      const requiresAction = order.status === 'PENDING_ACC' || order.status === 'WAITING_ACC';
+      const isClosed = order.status === 'COMPLETED' || order.status === 'CANCELLED';
+
+      return {
+        id: `${order.id}:${order.status}`,
+        orderId: order.id,
+        title: requiresAction
+          ? 'Persetujuan servis diperlukan'
+          : `Status servis: ${getServiceStatusLabel(order.status)}`,
+        description: `${order.order_code} · ${order.plate_number}`,
+        createdAt: order.updated_at,
+        href: isClosed ? '/customer/history' : '/customer/service',
+        status: order.status,
+        requiresAction,
+      };
+    });
 }
 
 export function getServiceStatusLabel(status: string): string {

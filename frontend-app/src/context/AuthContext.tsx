@@ -6,6 +6,7 @@ interface AuthContextType {
   token: string | null;
   isAuthenticated: boolean;
   loginAdmin: (token: string, user: any) => void;
+  updateAdmin: (user: any) => void;
   logoutAdmin: () => void;
 
   // Sesi Pelanggan (Customer PWA)
@@ -43,6 +44,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setUser(null);
   };
 
+  const updateAdmin = (updatedUser: any) => {
+    const nextUser = { ...(user ?? {}), ...updatedUser };
+    localStorage.setItem('user', JSON.stringify(nextUser));
+    setUser(nextUser);
+  };
+
   // Handlers Pelanggan
   const loginCustomer = (newToken: string, newCustomer: any) => {
     localStorage.setItem('customer_token', newToken);
@@ -70,6 +77,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         token,
         isAuthenticated: !!token,
         loginAdmin,
+        updateAdmin,
         logoutAdmin,
         customerUser,
         customerToken,

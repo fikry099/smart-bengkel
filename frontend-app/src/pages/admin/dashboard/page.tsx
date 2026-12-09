@@ -536,7 +536,7 @@ export const DashboardPage: React.FC = () => {
   });
 
   return (
-    <div className="w-full space-y-6 pb-12">
+    <div className="workshop-light w-full space-y-6 pb-12">
       {/* 1. PAGE HEADER BERSIH */}
       <header className="flex flex-col gap-4 border-b border-slate-200 pb-5 sm:flex-row sm:items-center sm:justify-between">
         <div>
