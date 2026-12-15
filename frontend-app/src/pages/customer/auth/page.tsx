@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, MessageCircle, Headphones, CheckCircle2, ShieldCheck, Wrench } from 'lucide-react';
+import { ArrowLeft, MessageCircle, Headphones, CheckCircle2, ShieldCheck, Wrench, RefreshCw } from 'lucide-react';
 import API from '../../../services/api';
 import { showToast } from '../../../utils/swalHelper';
 
@@ -10,8 +10,19 @@ export const CustomerAuthPage: React.FC = () => {
   const [waNumber, setWaNumber] = useState('');
   const [otp, setOtp] = useState(['', '', '', '', '', '']);
   const [loading, setLoading] = useState(false);
+  const [isResending, setIsResending] = useState(false);
+  const [resendCooldown, setResendCooldown] = useState(0);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [debugOtp, setDebugOtp] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+
+    const timer = window.setTimeout(() => {
+      setResendCooldown((remaining) => Math.max(remaining - 1, 0));
+    }, 1000);
+
+    return () => window.clearTimeout(timer);
+  }, [resendCooldown]);
 
   const formattedWaNumber = (() => {
     const digits = waNumber.replace(/\D/g, '');
@@ -31,15 +42,13 @@ export const CustomerAuthPage: React.FC = () => {
     setErrorMessage(null);
 
     try {
-      const response = await API.post('/customer/request-otp', {
+      await API.post('/customer/request-otp', {
         whatsapp_number: waNumber,
       });
 
-      if (response.data.debug_otp) {
-        setDebugOtp(response.data.debug_otp);
-      }
-
       showToast('success', 'OTP Terkirim!', 'Silakan cek pesan WhatsApp Anda.');
+      setOtp(['', '', '', '', '', '']);
+      setResendCooldown(60);
       setStep('otp');
     } catch (err: any) {
       const msg = err.response?.data?.message || 'Gagal mengirimkan kode OTP. Pastikan nomor WhatsApp benar.';
@@ -47,6 +56,31 @@ export const CustomerAuthPage: React.FC = () => {
       showToast('error', 'Gagal', msg);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleResendOtp = async () => {
+    if (loading || resendCooldown > 0) return;
+
+    setLoading(true);
+    setIsResending(true);
+    setErrorMessage(null);
+
+    try {
+      await API.post('/customer/request-otp', {
+        whatsapp_number: waNumber,
+      });
+
+      setOtp(['', '', '', '', '', '']);
+      setResendCooldown(60);
+      showToast('success', 'OTP Terkirim Ulang!', 'Silakan cek pesan WhatsApp Anda.');
+    } catch (err: any) {
+      const msg = err.response?.data?.message || 'Gagal mengirim ulang kode OTP. Silakan coba kembali.';
+      setErrorMessage(msg);
+      showToast('error', 'Gagal Mengirim Ulang', msg);
+    } finally {
+      setLoading(false);
+      setIsResending(false);
     }
   };
 
@@ -259,13 +293,6 @@ export const CustomerAuthPage: React.FC = () => {
             </div>
           )}
 
-          {/* Dev Mode Debug OTP */}
-          {debugOtp && step === 'otp' && (
-            <div className="bg-slate-100 border border-slate-300 text-slate-900 p-3 rounded-xl text-xs font-mono text-center">
-              💡 <strong>[Dev Mode Debug]</strong> Kode OTP: <strong>{debugOtp}</strong>
-            </div>
-          )}
-
           {/* Card Form Input Dibungkus dengan Shadow & Border Rapi */}
           <div className="bg-white rounded-2xl p-6 md:p-8 border border-slate-100 shadow-xl space-y-5">
             {step === 'wa' ? (
@@ -321,6 +348,22 @@ export const CustomerAuthPage: React.FC = () => {
                 >
                   {loading ? 'Memverifikasi...' : 'Verifikasi & masuk'}
                 </button>
+                <div className="flex flex-wrap items-center justify-center gap-1.5 text-xs">
+                  <span className="text-slate-500">Belum menerima kode?</span>
+                  <button
+                    type="button"
+                    onClick={() => void handleResendOtp()}
+                    disabled={loading || resendCooldown > 0}
+                    className="inline-flex items-center gap-1 font-bold text-red-600 transition hover:text-red-700 disabled:cursor-not-allowed disabled:text-slate-400"
+                  >
+                    <RefreshCw className={`h-3.5 w-3.5 ${isResending ? 'animate-spin' : ''}`} />
+                    {isResending
+                      ? 'Mengirim ulang...'
+                      : resendCooldown > 0
+                        ? `Kirim ulang dalam ${String(Math.floor(resendCooldown / 60)).padStart(2, '0')}:${String(resendCooldown % 60).padStart(2, '0')}`
+                        : 'Kirim ulang kode'}
+                  </button>
+                </div>
               </form>
             )}
           </div>

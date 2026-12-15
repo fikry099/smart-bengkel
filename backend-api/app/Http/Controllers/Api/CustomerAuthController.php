@@ -4,9 +4,10 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Support\WhatsAppNumber;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\Http; // 1. Import Facade HTTP bawaan Laravel
+use Illuminate\Support\Facades\Http;
 
 class CustomerAuthController extends Controller
 {
@@ -26,33 +27,47 @@ class CustomerAuthController extends Controller
             ], 422);
         }
 
-        // Generate 6 Digit OTP & Atur Kadaluarsa (10 Menit)
-        $otpCode = rand(100000, 999999);
+        $otpCode = random_int(100000, 999999);
+        $fonnteToken = config('services.fonnte.token');
+        if (! $fonnteToken) {
+            return response()->json([
+                'message' => 'Layanan pengiriman OTP belum tersedia. Silakan hubungi customer service.',
+            ], 503);
+        }
+
+        $message = "Halo! Kode verifikasi (OTP) Anda untuk masuk ke Portal Bengkel Bekti Auto Solution adalah: *{$otpCode}*.\n\nKode ini berlaku selama 10 menit. Mohon tidak membagikan kode ini kepada siapa pun demi keamanan data kendaraan Anda.";
+
+        try {
+            $gatewayResponse = Http::connectTimeout(5)
+                ->timeout(15)
+                ->withHeaders([
+                    'Authorization' => $fonnteToken,
+                ])
+                ->post('https://api.fonnte.com/send', [
+                    'target' => $phone,
+                    'message' => $message,
+                    'countryCode' => '62',
+                ]);
+        } catch (ConnectionException) {
+            return response()->json([
+                'message' => 'WhatsApp belum dapat dihubungi. Silakan coba kirim ulang beberapa saat lagi.',
+            ], 502);
+        }
+
+        if ($gatewayResponse->failed() || $gatewayResponse->json('status') === false) {
+            return response()->json([
+                'message' => 'Kode OTP gagal dikirim ke WhatsApp. Silakan coba kirim ulang.',
+            ], 502);
+        }
+
         $customer->update([
             'otp_code' => $otpCode,
             'otp_expires_at' => Carbon::now()->addMinutes(10),
         ]);
 
-        // 2. Susun Pesan WhatsApp OTP
-        $message = "Halo! Kode verifikasi (OTP) Anda untuk masuk ke Portal Bengkel Bekti Auto Solution adalah: *{$otpCode}*.\n\nKode ini berlaku selama 10 menit. Mohon tidak membagikan kode ini kepada siapa pun demi keamanan data kendaraan Anda.";
-
-        // 3. Kirim HTTP Request ke API Gateway Fonnte
-        $fonnteToken = env('FONNTE_TOKEN');
-
-        if ($fonnteToken) {
-            Http::withHeaders([
-                'Authorization' => $fonnteToken,
-            ])->post('https://api.fonnte.com/send', [
-                'target' => $phone,
-                'message' => $message,
-                'countryCode' => '62',
-            ]);
-        }
-
         return response()->json([
             'message' => 'Kode OTP berhasil dikirim via WhatsApp.',
             'phone' => $phone,
-            'debug_otp' => config('app.debug') ? $otpCode : null, // Muncul hanya dalam mode Dev Debug
         ]);
     }
 

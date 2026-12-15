@@ -89,17 +89,23 @@ export const CustomerHomePage: React.FC = () => {
             <div className="grid grid-cols-2 gap-3">
               <Link
                 to="/customer/history"
-                className="flex min-h-28 flex-col items-start justify-between rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-red-200 hover:shadow-md"
+                className="group flex min-h-28 flex-col items-start justify-between rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-red-200 hover:shadow-md"
               >
                 <FileText className="h-5 w-5 text-red-600" />
-                <span className="text-sm font-bold text-slate-900">Riwayat & Nota</span>
+                <span className="flex w-full items-center justify-between gap-2">
+                  <span className="text-sm font-bold text-slate-900">Riwayat & Nota</span>
+                  <ArrowRight className="h-4 w-4 shrink-0 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-red-600" />
+                </span>
               </Link>
               <Link
                 to="/customer/account"
-                className="flex min-h-28 flex-col items-start justify-between rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-red-200 hover:shadow-md"
+                className="group flex min-h-28 flex-col items-start justify-between rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-red-200 hover:shadow-md"
               >
                 <CarFront className="h-5 w-5 text-red-600" />
-                <span className="text-sm font-bold text-slate-900">Kendaraan Saya</span>
+                <span className="flex w-full items-center justify-between gap-2">
+                  <span className="text-sm font-bold text-slate-900">Kendaraan Saya</span>
+                  <ArrowRight className="h-4 w-4 shrink-0 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-red-600" />
+                </span>
               </Link>
             </div>
           </section>

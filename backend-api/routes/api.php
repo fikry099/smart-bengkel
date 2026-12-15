@@ -21,7 +21,7 @@ use Illuminate\Support\Facades\Route;
 Route::post('/login', [AuthController::class, 'login']);
 
 // Customer Auth (WhatsApp OTP)
-Route::post('/customer/request-otp', [CustomerAuthController::class, 'requestOtp']);
+Route::post('/customer/request-otp', [CustomerAuthController::class, 'requestOtp'])->middleware('throttle:3,1');
 Route::post('/customer/verify-otp', [CustomerAuthController::class, 'verifyOtp']);
 
 /*
