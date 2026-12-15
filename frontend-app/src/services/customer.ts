@@ -2,6 +2,7 @@ import { CustomerAPI } from './api';
 
 export interface CustomerProfile {
   id: number;
+  customer_code: string;
   name: string;
   whatsapp_number: string;
   address?: string | null;
@@ -12,9 +13,11 @@ export interface CustomerVehicle {
   id: number;
   plate_number: string;
   brand_model: string;
+  year?: number | null;
+  transmission?: 'AT' | 'MT' | 'CVT' | null;
 }
 
-export type CustomerVehicleInput = Pick<CustomerVehicle, 'plate_number' | 'brand_model'>;
+export type CustomerVehicleInput = Pick<CustomerVehicle, 'plate_number' | 'brand_model' | 'year' | 'transmission'>;
 
 export interface CustomerProfileInput {
   name: string;

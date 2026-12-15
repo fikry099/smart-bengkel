@@ -14,6 +14,7 @@ class DatabaseSeeder extends Seeder
             ProductSeeder::class,
             ServiceCatalogSeeder::class,
             DashboardDemoSeeder::class,
+            WorkshopReminderDemoSeeder::class,
         ]);
     }
 }

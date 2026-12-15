@@ -38,8 +38,10 @@ export const WorkshopProcessStepper: React.FC<WorkshopProcessStepperProps> = ({
       : getWorkshopStage(currentStage).label;
   const isViewingDifferentStage = Boolean(viewedStage && (isTerminal || viewedStage !== currentStage));
 
-  const openPreviousStage = (stageId: WorkshopWorkflowStageId) => {
-    const query = `stage=${returnStage || currentStage}&viewStage=${stageId}`;
+  const openStage = (stageId: WorkshopWorkflowStageId, openCurrentStage: boolean) => {
+    const queryParams = new URLSearchParams({ stage: returnStage || currentStage });
+    if (!openCurrentStage) queryParams.set('viewStage', stageId);
+    const query = queryParams.toString();
     const orderPath = `/auth-admin/workshop/${orderId}`;
 
     switch (stageId) {
@@ -73,21 +75,26 @@ export const WorkshopProcessStepper: React.FC<WorkshopProcessStepperProps> = ({
           const isCurrent = !isTerminal && stageId === currentStage;
           const isPrevious = index < currentIndex;
           const isViewed = stageId === viewedStage && (isTerminal || !isCurrent);
+          const canOpenStage = isPrevious || (isCurrent && isViewingDifferentStage);
 
           return (
             <React.Fragment key={stageId}>
               <button
                 type="button"
-                disabled={!isPrevious}
-                onClick={() => openPreviousStage(stageId)}
+                disabled={!canOpenStage}
+                onClick={() => openStage(stageId, isCurrent)}
                 aria-current={isCurrent || isViewed ? 'step' : undefined}
-                aria-label={`${isPrevious ? 'Lihat' : 'Tahap'} ${stage.label}${isViewed ? ', sedang dilihat' : ''}`}
+                aria-label={`${
+                  isCurrent && isViewingDifferentStage ? 'Kembali ke' : isPrevious ? 'Lihat' : 'Tahap'
+                } ${stage.label}${isViewed ? ', sedang dilihat' : ''}`}
                 className="group flex min-w-0 flex-1 flex-col items-center gap-1.5 text-center disabled:cursor-default enabled:cursor-pointer"
               >
                 <span
                   className={`flex h-8 w-8 items-center justify-center rounded-full border text-xs font-black transition ${
                     isCurrent
-                      ? 'border-red-600 bg-red-600 text-white shadow-sm shadow-red-600/25'
+                      ? `border-red-600 bg-red-600 text-white shadow-sm shadow-red-600/25 ${
+                          canOpenStage ? 'group-hover:bg-red-700 group-hover:ring-2 group-hover:ring-red-200' : ''
+                        }`
                       : isPrevious
                         ? `border-emerald-600 bg-emerald-600 text-white ${
                             isViewed ? 'ring-2 ring-blue-400 ring-offset-2' : 'group-hover:bg-emerald-700'

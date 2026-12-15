@@ -179,6 +179,8 @@ class CustomerPortalController extends Controller
         return Validator::make($input, [
             'plate_number' => ['required', 'string', 'max:20', $plateNumberRule],
             'brand_model' => ['required', 'string', 'max:255'],
+            'year' => ['nullable', 'integer', 'min:1886', 'max:'.(date('Y') + 1)],
+            'transmission' => ['nullable', Rule::in(['AT', 'MT', 'CVT'])],
         ])->validate();
     }
 

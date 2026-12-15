@@ -46,6 +46,8 @@ class VehicleController extends Controller
                 'id'           => $vehicle?->id,
                 'plate_number' => $vehicle?->plate_number ?? $formattedPlate,
                 'brand_model'  => $vehicle?->brand_model ?? '',
+                'year'         => $vehicle?->year,
+                'transmission' => $vehicle?->getAttribute('transmission'),
                 'customer'     => $customer,
             ],
             'history' => $history

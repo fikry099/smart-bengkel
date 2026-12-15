@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Expense;
+use App\Models\Category;
 use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\RetailSale;
@@ -199,5 +200,59 @@ class FinanceReportTest extends TestCase
             'expense_date' => '2026-11-16',
         ])->assertUnprocessable()
             ->assertJsonValidationErrors('amount');
+    }
+
+    public function test_export_data_returns_income_breakdown_and_expenses(): void
+    {
+        Sanctum::actingAs(User::factory()->create());
+
+        $oilCategory = Category::create([
+            'name' => 'Oli & Cairan',
+            'slug' => 'oli-cairan',
+            'is_active' => true,
+        ]);
+        $oil = Product::create([
+            'sku' => 'EXPORT-OIL',
+            'name' => 'Oli Mesin',
+            'type' => 'sparepart',
+            'category_id' => $oilCategory->id,
+            'cost_price' => 60000,
+            'selling_price' => 100000,
+            'stock' => 10,
+        ]);
+        $order = ServiceOrder::create([
+            'order_code' => 'EXPORT-SERVICE',
+            'plate_number' => 'AB 1234 CD',
+            'initial_complaint' => 'Servis',
+            'status' => 'COMPLETED',
+            'total_amount' => 400000,
+            'payment_method' => 'CASH',
+            'amount_received' => 400000,
+            'paid_at' => now(),
+        ]);
+        OrderItem::create([
+            'service_order_id' => $order->id,
+            'product_id' => $oil->id,
+            'item_name' => $oil->name,
+            'item_type' => 'sparepart',
+            'price' => 100000,
+            'cost' => 60000,
+            'quantity' => 1,
+            'subtotal' => 100000,
+        ]);
+        Expense::create([
+            'title' => 'Biaya listrik',
+            'category' => 'Operasional',
+            'amount' => 50000,
+            'expense_date' => now()->toDateString(),
+        ]);
+
+        $this->getJson('/api/finance/export')
+            ->assertOk()
+            ->assertJsonPath('summary.total_service_income', 400000)
+            ->assertJsonPath('payments.0.transaction_code', 'EXPORT-SERVICE')
+            ->assertJsonPath('payments.0.jasa_amount', 300000)
+            ->assertJsonPath('payments.0.oil_amount', 100000)
+            ->assertJsonPath('expenses.0.title', 'Biaya listrik');
     }
 }

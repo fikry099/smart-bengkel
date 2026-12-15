@@ -37,6 +37,7 @@ Route::middleware(['auth:sanctum', 'admin'])->group(function () {
 
     // Laporan keuangan & pencatatan pengeluaran
     Route::get('/finance/report', [FinanceController::class, 'report']);
+    Route::get('/finance/export', [FinanceController::class, 'exportData']);
     Route::get('/finance/revenue-trend', [FinanceController::class, 'revenueTrend']);
     Route::post('/finance/expenses', [FinanceController::class, 'storeExpense']);
 

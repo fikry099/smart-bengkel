@@ -178,8 +178,36 @@ export const WorkshopDetailPage: React.FC = () => {
     }
   };
 
-  const handleSaveAdditionalCost = async (cost: number, reason: string) => {
-    if (!selectedOrder) return;
+  const handleUpdateItem = async (itemId: number, quantity: number): Promise<boolean> => {
+    if (!selectedOrder) return false;
+
+    try {
+      const response = await API.put(`/workshop/orders/${selectedOrder.id}/items/${itemId}`, {
+        quantity,
+      });
+      const updatedOrder = response.data?.order || response.data;
+
+      if (updatedOrder && updatedOrder.id) {
+        setSelectedOrder(updatedOrder);
+      } else {
+        await fetchOrderDetail();
+      }
+
+      showToast('success', 'Kuantitas Diperbarui', 'Jumlah item dan estimasi biaya berhasil diperbarui.');
+      return true;
+    } catch (err: any) {
+      const validationErrors = Object.values(err.response?.data?.errors || {}).flat();
+      showToast(
+        'error',
+        'Gagal Memperbarui Kuantitas',
+        validationErrors.join(' ') || err.response?.data?.message || 'Kuantitas item tidak dapat diperbarui.'
+      );
+      return false;
+    }
+  };
+
+  const handleSaveAdditionalCost = async (cost: number, reason: string): Promise<boolean> => {
+    if (!selectedOrder) return false;
 
     try {
       const response = await API.patch(`/workshop/orders/${selectedOrder.id}/additional-cost`, {
@@ -194,9 +222,15 @@ export const WorkshopDetailPage: React.FC = () => {
         await fetchOrderDetail();
       }
 
-      showToast('success', 'Tersimpan!', 'Biaya tambahan khusus berhasil diperbarui.');
+      showToast(
+        'success',
+        cost > 0 ? 'Tersimpan!' : 'Terhapus!',
+        cost > 0 ? 'Biaya tambahan khusus berhasil diperbarui.' : 'Biaya tambahan khusus berhasil dihapus.'
+      );
+      return true;
     } catch (err: any) {
       showToast('error', 'Gagal', 'Gagal memperbarui biaya tambahan.');
+      return false;
     }
   };
 
@@ -798,8 +832,10 @@ export const WorkshopDetailPage: React.FC = () => {
             </div>
 
             <ItemDiagnosisForm
+              orderId={selectedOrder.id}
               items={diagnosisItemsList}
               onAddItem={handleAddItem}
+              onUpdateItem={handleUpdateItem}
               onDeleteItem={handleDeleteItem}
               additionalCost={extraCostVal}
               additionalCostReason={selectedOrder.additional_cost_reason || ''}

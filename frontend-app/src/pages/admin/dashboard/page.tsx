@@ -60,6 +60,11 @@ interface DashboardInventory {
   lowStockCount: number;
 }
 
+interface DashboardOrders {
+  orders: DashboardOrder[];
+  statusCounts: Record<string, number>;
+}
+
 type DashboardRange = 7 | 14 | 30;
 type DashboardChartSource = 'revenue' | 'check-in';
 
@@ -135,21 +140,26 @@ const mapDashboardProduct = (value: unknown): DashboardProduct | null => {
   };
 };
 
-const loadDashboardOrders = async (): Promise<DashboardOrder[]> => {
-  const response = await API.get('/workshop/orders');
+const loadDashboardOrders = async (): Promise<DashboardOrders> => {
+  const response = await API.get('/workshop/orders', { params: { dashboard: 1 } });
   const payload: unknown = response.data;
   const record = isRecord(payload) ? payload : null;
   const rows = record?.orders ?? record?.data ?? payload;
 
-  if (!Array.isArray(rows)) {
+  if (!Array.isArray(rows) || !isRecord(record?.status_counts)) {
     throw new Error('Format data order dari server tidak sesuai.');
   }
 
-  return rows.map(mapDashboardOrder).filter((order): order is DashboardOrder => order !== null);
+  return {
+    orders: rows.map(mapDashboardOrder).filter((order): order is DashboardOrder => order !== null),
+    statusCounts: Object.fromEntries(
+      Object.entries(record.status_counts).map(([status, count]) => [status, toNumberValue(count)])
+    ),
+  };
 };
 
 const loadDashboardInventory = async (): Promise<DashboardInventory> => {
-  const response = await API.get('/products', { params: { page: 1, per_page: 1000 } });
+  const response = await API.get('/products', { params: { dashboard: 1 } });
   const payload: unknown = response.data;
   const record = isRecord(payload) ? payload : null;
   const rows = record?.products;
@@ -319,6 +329,7 @@ const CustomChartTooltip = ({ active, payload, mode }: any) => {
 export const DashboardPage: React.FC = () => {
   const navigate = useNavigate();
   const [orders, setOrders] = useState<DashboardOrder[] | null>(null);
+  const [orderStatusCounts, setOrderStatusCounts] = useState<Record<string, number> | null>(null);
   const [products, setProducts] = useState<DashboardProduct[] | null>(null);
   const [revenueByDay, setRevenueByDay] = useState<DashboardRevenueDay[] | null>(null);
   const [lowStockCount, setLowStockCount] = useState<number | null>(null);
@@ -339,40 +350,40 @@ export const DashboardPage: React.FC = () => {
     setInventoryError(null);
     setRevenueError(null);
 
-    const [ordersResult, inventoryResult, revenueResult] = await Promise.allSettled([
-      loadDashboardOrders(),
-      loadDashboardInventory(),
-      loadDashboardRevenue(),
-    ]);
+    const ordersRequest = loadDashboardOrders()
+      .then((result) => {
+        setOrders(result.orders);
+        setOrderStatusCounts(result.statusCounts);
+      })
+      .catch((error: unknown) => {
+        const message = getErrorMessage(error, 'Gagal memuat data order workshop.');
+        setOrders(null);
+        setOrderStatusCounts(null);
+        setOrdersError(message);
+        showToast('error', 'Dashboard Order', message);
+      });
+    const inventoryRequest = loadDashboardInventory()
+      .then((result) => {
+        setProducts(result.products);
+        setLowStockCount(result.lowStockCount);
+      })
+      .catch((error: unknown) => {
+        const message = getErrorMessage(error, 'Gagal memuat data inventori.');
+        setProducts(null);
+        setLowStockCount(null);
+        setInventoryError(message);
+        showToast('error', 'Dashboard Inventori', message);
+      });
+    const revenueRequest = loadDashboardRevenue()
+      .then((result) => setRevenueByDay(result))
+      .catch((error: unknown) => {
+        const message = getErrorMessage(error, 'Gagal memuat tren pendapatan.');
+        setRevenueByDay(null);
+        setRevenueError(message);
+        showToast('error', 'Dashboard Pendapatan', message);
+      });
 
-    if (ordersResult.status === 'fulfilled') {
-      setOrders(ordersResult.value);
-    } else {
-      const message = getErrorMessage(ordersResult.reason, 'Gagal memuat data order workshop.');
-      setOrders(null);
-      setOrdersError(message);
-      showToast('error', 'Dashboard Order', message);
-    }
-
-    if (inventoryResult.status === 'fulfilled') {
-      setProducts(inventoryResult.value.products);
-      setLowStockCount(inventoryResult.value.lowStockCount);
-    } else {
-      const message = getErrorMessage(inventoryResult.reason, 'Gagal memuat data inventori.');
-      setProducts(null);
-      setLowStockCount(null);
-      setInventoryError(message);
-      showToast('error', 'Dashboard Inventori', message);
-    }
-
-    if (revenueResult.status === 'fulfilled') {
-      setRevenueByDay(revenueResult.value);
-    } else {
-      const message = getErrorMessage(revenueResult.reason, 'Gagal memuat tren pendapatan.');
-      setRevenueByDay(null);
-      setRevenueError(message);
-      showToast('error', 'Dashboard Pendapatan', message);
-    }
+    await Promise.all([ordersRequest, inventoryRequest, revenueRequest]);
 
     setLastUpdated(new Date());
     setLoading(false);
@@ -387,7 +398,7 @@ export const DashboardPage: React.FC = () => {
   const todayCheckIns =
     orders?.filter((order) => getDateKeyFromValue(order.createdAt) === todayKey).length ?? null;
   const servicesInProgress =
-    orders?.filter((order) => order.status === 'IN_PROGRESS').length ?? null;
+    orderStatusCounts?.IN_PROGRESS ?? orders?.filter((order) => order.status === 'IN_PROGRESS').length ?? null;
   const todayRevenue = revenueByDay === null
     ? null
     : revenueByDay.find((day) => day.paid_date === todayKey)?.total ?? 0;
@@ -434,7 +445,9 @@ export const DashboardPage: React.FC = () => {
   );
   const stageRows = WORKSHOP_STAGES.filter((stage) => !['all', 'history'].includes(stage.id));
   const getStageCount = (statuses: string[]) =>
-    orders?.filter((order) => statuses.includes(order.status)).length ?? null;
+    orderStatusCounts
+      ? statuses.reduce((count, status) => count + (orderStatusCounts[status] ?? 0), 0)
+      : orders?.filter((order) => statuses.includes(order.status)).length ?? null;
   const stageColors = ['#f59e0b', '#3b82f6', '#6366f1', '#10b981'];
   const stageSlices = stageRows.map((stage, index) => ({
     id: stage.id,
@@ -494,7 +507,7 @@ export const DashboardPage: React.FC = () => {
   const kpiItems: KpiItem[] = [
     {
       label: 'Kedatangan Hari Ini',
-      value: loading ? '…' : todayCheckIns === null ? '—' : `${todayCheckIns} unit`,
+      value: todayCheckIns === null ? (loading ? '…' : '—') : `${todayCheckIns} unit`,
       subtext: 'Check-in masuk hari ini',
       icon: <Car className="h-5 w-5 text-blue-600" />,
       iconBgClass: 'bg-blue-50',
@@ -502,7 +515,7 @@ export const DashboardPage: React.FC = () => {
     },
     {
       label: 'Sedang Dikerjakan',
-      value: loading ? '…' : servicesInProgress === null ? '—' : `${servicesInProgress} unit`,
+      value: servicesInProgress === null ? (loading ? '…' : '—') : `${servicesInProgress} unit`,
       subtext: 'Dalam proses servis',
       icon: <Wrench className="h-5 w-5 text-indigo-600" />,
       iconBgClass: 'bg-indigo-50',
@@ -510,7 +523,7 @@ export const DashboardPage: React.FC = () => {
     },
     {
       label: 'Stok Perlu Dicek',
-      value: loading ? '…' : lowStockCount === null ? '—' : `${lowStockCount} item`,
+      value: lowStockCount === null ? (loading ? '…' : '—') : `${lowStockCount} item`,
       subtext: 'Di bawah batas minimum',
       icon: <Package className="h-5 w-5 text-amber-600" />,
       iconBgClass: 'bg-amber-50',
@@ -519,7 +532,7 @@ export const DashboardPage: React.FC = () => {
     },
     {
       label: 'Pendapatan Hari Ini',
-      value: loading ? '…' : todayRevenue === null ? '—' : formatCurrency(todayRevenue),
+      value: todayRevenue === null ? (loading ? '…' : '—') : formatCurrency(todayRevenue),
       subtext: 'Servis & penjualan sparepart',
       icon: <Wallet className="h-5 w-5 text-emerald-600" />,
       iconBgClass: 'bg-emerald-50',
@@ -569,7 +582,7 @@ export const DashboardPage: React.FC = () => {
           </button>
           <button
             type="button"
-            onClick={() => navigate('/auth-admin/dashboard')}
+            onClick={() => navigate('/auth-admin/reception')}
             className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-red-600 px-3.5 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-red-700"
           >
             <Plus className="h-4 w-4" />

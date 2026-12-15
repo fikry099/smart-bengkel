@@ -156,25 +156,35 @@ class CustomerProfileManagementTest extends TestCase
         $created = $this->postJson('/api/customer/vehicles', [
             'plate_number' => 'ab 5678 ef',
             'brand_model' => 'Mobil Kedua',
+            'year' => 2021,
+            'transmission' => 'MT',
         ])
             ->assertCreated()
             ->assertJsonCount(2, 'customer.vehicles')
             ->assertJsonPath('customer.vehicles.1.plate_number', 'AB 5678 EF')
-            ->assertJsonPath('customer.vehicles.1.brand_model', 'Mobil Kedua');
+            ->assertJsonPath('customer.vehicles.1.brand_model', 'Mobil Kedua')
+            ->assertJsonPath('customer.vehicles.1.year', 2021)
+            ->assertJsonPath('customer.vehicles.1.transmission', 'MT');
 
         $newVehicleId = $created->json('customer.vehicles.1.id');
 
         $this->putJson("/api/customer/vehicles/{$newVehicleId}", [
             'plate_number' => 'AB 5678 EF',
             'brand_model' => 'Mobil Kedua Facelift',
+            'year' => 2022,
+            'transmission' => 'CVT',
         ])
             ->assertOk()
-            ->assertJsonPath('customer.vehicles.1.brand_model', 'Mobil Kedua Facelift');
+            ->assertJsonPath('customer.vehicles.1.brand_model', 'Mobil Kedua Facelift')
+            ->assertJsonPath('customer.vehicles.1.year', 2022)
+            ->assertJsonPath('customer.vehicles.1.transmission', 'CVT');
 
         $this->assertDatabaseHas('vehicles', [
             'id' => $newVehicleId,
             'customer_id' => $customer->id,
             'brand_model' => 'Mobil Kedua Facelift',
+            'year' => 2022,
+            'transmission' => 'CVT',
         ]);
     }
 

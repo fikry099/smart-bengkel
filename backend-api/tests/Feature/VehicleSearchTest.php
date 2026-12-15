@@ -26,6 +26,8 @@ class VehicleSearchTest extends TestCase
             'customer_id' => $customer->id,
             'plate_number' => 'AB 1234 CD',
             'brand_model' => 'Mobil',
+            'year' => 2020,
+            'transmission' => 'CVT',
         ]);
         ServiceOrder::create([
             'order_code' => 'HISTORY-ORDER',
@@ -39,7 +41,10 @@ class VehicleSearchTest extends TestCase
         $this->getJson('/api/vehicles/search/AB%201234%20CD')
             ->assertOk()
             ->assertJsonPath('found', true)
+            ->assertJsonPath('vehicle.year', 2020)
+            ->assertJsonPath('vehicle.transmission', 'CVT')
             ->assertJsonPath('vehicle.customer.name', 'Pelanggan')
+            ->assertJsonPath('vehicle.customer.customer_code', 'P-'.str_pad((string) $customer->id, 6, '0', STR_PAD_LEFT))
             ->assertJsonPath('history.0.order_code', 'HISTORY-ORDER');
     }
 

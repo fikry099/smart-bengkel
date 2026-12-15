@@ -69,18 +69,23 @@ class ServiceOrder extends Model
     // Hitung ulang total estimasi / biaya akhir
     public function recalculateTotal()
     {
-        $itemsTotal = $this->items->sum(function ($item) {
-            if (isset($item->cost) && $item->cost > 0) {
-                return $item->cost;
+        $itemsTotal = $this->items()->get()->sum(function ($item) {
+            $unitPrice = $item->price > 0 ? $item->price : ($item->cost ?? 0);
+            $subtotal = round((float) $unitPrice * (int) ($item->quantity ?? 1), 2);
+
+            if ((float) $item->subtotal !== $subtotal) {
+                $item->subtotal = $subtotal;
+                $item->save();
             }
-            if (isset($item->subtotal) && $item->subtotal > 0) {
-                return $item->subtotal;
-            }
-            return ($item->price ?? 0) * ($item->quantity ?? 1);
+
+            return $subtotal;
         });
 
-        $extraCost = floatval($this->additional_cost ?? $this->difficulty_surcharge ?? 0);
-        $this->total_amount = $itemsTotal + $extraCost;
+        $extraCost = (float) ($this->additional_cost ?? $this->difficulty_surcharge ?? 0);
+        $this->setAttribute(
+            'total_amount',
+            number_format(round($itemsTotal + $extraCost, 2), 2, '.', '')
+        );
         $this->save();
     }
 }

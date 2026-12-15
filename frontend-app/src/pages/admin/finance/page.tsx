@@ -5,6 +5,7 @@ import {
   ChevronRight,
   ChevronsLeft,
   ChevronsRight,
+  Download,
   Loader2,
   Plus,
   ReceiptText,
@@ -15,6 +16,10 @@ import {
 } from 'lucide-react';
 import API from '../../../services/api';
 import { showToast } from '../../../utils/swalHelper';
+import {
+  downloadFinanceReportExcel,
+  type FinanceExportData,
+} from '../../../utils/financeReportExcel';
 
 type FinanceSummary = {
   total_income: number;
@@ -187,6 +192,7 @@ export const FinancePage: React.FC = () => {
   const [paymentsLoading, setPaymentsLoading] = useState(true);
   const [isExpenseModalOpen, setIsExpenseModalOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [expensesPage, setExpensesPage] = useState(1);
   const [expensesPerPage, setExpensesPerPage] = useState(10);
   const [paymentsPage, setPaymentsPage] = useState(1);
@@ -313,6 +319,26 @@ export const FinancePage: React.FC = () => {
     }
   };
 
+  const handleExportReport = async () => {
+    if (exporting) return;
+
+    setExporting(true);
+    try {
+      const response = await API.get<FinanceExportData>('/finance/export');
+      await downloadFinanceReportExcel(response.data);
+      showToast('success', 'Export Berhasil', 'Laporan keuangan Excel berhasil dibuat.');
+    } catch (error: any) {
+      showToast(
+        'error',
+        'Export Gagal',
+        error.response?.data?.message
+          || (error instanceof Error ? error.message : 'Laporan keuangan belum dapat diexport.')
+      );
+    } finally {
+      setExporting(false);
+    }
+  };
+
   const summaryCards = [
     {
       label: 'Omzet Servis & Sparepart',
@@ -365,14 +391,25 @@ export const FinancePage: React.FC = () => {
             Ringkasan omzet servis dan penjualan sparepart, HPP, pengeluaran operasional, serta estimasi laba bengkel.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setIsExpenseModalOpen(true)}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-3 text-xs font-extrabold text-white shadow-sm transition hover:bg-red-700 sm:shrink-0"
-        >
-          <Plus className="h-4 w-4" />
-          Catat Pengeluaran
-        </button>
+        <div className="flex flex-col gap-2 sm:flex-row sm:shrink-0">
+          <button
+            type="button"
+            onClick={() => void handleExportReport()}
+            disabled={exporting || loading}
+            className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs font-extrabold text-slate-700 shadow-sm transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {exporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+            {exporting ? 'Membuat Excel...' : 'Export Excel'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setIsExpenseModalOpen(true)}
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-3 text-xs font-extrabold text-white shadow-sm transition hover:bg-red-700 sm:shrink-0"
+          >
+            <Plus className="h-4 w-4" />
+            Catat Pengeluaran
+          </button>
+        </div>
       </header>
 
       <section className="space-y-3">

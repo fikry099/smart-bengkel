@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { isAxiosError } from 'axios';
+import { Link } from 'react-router-dom';
 import {
   CheckCircle2,
   ChevronLeft,
@@ -17,17 +17,17 @@ import {
 } from 'lucide-react';
 import API from '../../../services/api';
 import { showToast } from '../../../utils/swalHelper';
-
-type PaymentMethod = 'CASH' | 'TRANSFER' | 'QRIS';
-
-interface PageInfo {
-  current_page: number;
-  last_page: number;
-  per_page: number;
-  total: number;
-  from: number | null;
-  to: number | null;
-}
+import {
+  emptyPageInfo,
+  formatCurrency,
+  formatDateTime,
+  getApiErrorMessage,
+  toAmount,
+  type PageInfo,
+  type PaymentMethod,
+  type RetailSale,
+  type RetailSaleResponse,
+} from './types';
 
 interface SalesProduct {
   id: number;
@@ -44,73 +44,6 @@ interface CartItem {
   quantity: number;
 }
 
-interface RetailSaleItem {
-  id: number;
-  product_name: string;
-  product_sku: string;
-  quantity: number;
-  unit_price: number | string;
-  subtotal: number | string;
-}
-
-interface RetailSale {
-  id: number;
-  sale_code: string;
-  customer_name: string | null;
-  total_amount: number | string;
-  payment_method: PaymentMethod;
-  amount_received: number | string;
-  change_amount: number | string;
-  paid_at: string;
-  cashier: { id: number; name: string } | null;
-  items: RetailSaleItem[];
-}
-
-interface RetailSaleResponse {
-  sale: RetailSale;
-}
-
-const emptyPageInfo: PageInfo = {
-  current_page: 1,
-  last_page: 1,
-  per_page: 12,
-  total: 0,
-  from: null,
-  to: null,
-};
-
-const toAmount = (amount: number | string): number => {
-  const parsedAmount = Number(amount);
-  return Number.isFinite(parsedAmount) ? parsedAmount : 0;
-};
-
-const formatCurrency = (amount: number | string): string =>
-  new Intl.NumberFormat('id-ID', {
-    style: 'currency',
-    currency: 'IDR',
-    maximumFractionDigits: 0,
-  }).format(toAmount(amount));
-
-const formatDateTime = (date: string): string =>
-  new Date(date).toLocaleString('id-ID', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  });
-
-const getApiErrorMessage = (error: unknown, fallback: string): string => {
-  if (isAxiosError<{ message?: string; errors?: Record<string, string[]> }>(error)) {
-    const validationMessage = Object.values(error.response?.data?.errors ?? {}).flat().join(' ');
-    return validationMessage || error.response?.data?.message || fallback;
-  }
-
-  return error instanceof Error ? error.message : fallback;
-};
-
-const paymentMethodLabel = (method: PaymentMethod): string => {
-  if (method === 'CASH') return 'Tunai';
-  if (method === 'TRANSFER') return 'Transfer';
-  return 'QRIS';
-};
 
 export const SalesPage: React.FC = () => {
   const [products, setProducts] = useState<SalesProduct[]>([]);
@@ -126,15 +59,6 @@ export const SalesPage: React.FC = () => {
   const [cashReceived, setCashReceived] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [lastSale, setLastSale] = useState<RetailSale | null>(null);
-
-  const [sales, setSales] = useState<RetailSale[]>([]);
-  const [salesPagination, setSalesPagination] = useState<PageInfo>({
-    ...emptyPageInfo,
-    per_page: 5,
-  });
-  const [salesLoading, setSalesLoading] = useState(true);
-  const [salesPage, setSalesPage] = useState(1);
-  const [salesRefreshKey, setSalesRefreshKey] = useState(0);
 
   const cartTotal = useMemo(
     () => cart.reduce(
@@ -197,45 +121,6 @@ export const SalesPage: React.FC = () => {
       controller.abort();
     };
   }, [productPage, productSearch, inventoryRefreshKey]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    let active = true;
-
-    const loadSales = async () => {
-      setSalesLoading(true);
-      try {
-        const response = await API.get<{
-          sales: RetailSale[];
-          pagination: PageInfo;
-        }>('/retail-sales', {
-          params: { page: salesPage, per_page: salesPagination.per_page },
-          signal: controller.signal,
-        });
-
-        if (!Array.isArray(response.data.sales) || !response.data.pagination) {
-          throw new Error('Format riwayat transaksi dari server tidak sesuai.');
-        }
-
-        if (active) {
-          setSales(response.data.sales);
-          setSalesPagination(response.data.pagination);
-        }
-      } catch (error) {
-        if (active && !controller.signal.aborted) {
-          showToast('error', 'Gagal Memuat Riwayat', getApiErrorMessage(error, 'Riwayat transaksi tidak dapat dimuat.'));
-        }
-      } finally {
-        if (active && !controller.signal.aborted) setSalesLoading(false);
-      }
-    };
-
-    void loadSales();
-    return () => {
-      active = false;
-      controller.abort();
-    };
-  }, [salesPage, salesPagination.per_page, salesRefreshKey]);
 
   const addToCart = (product: SalesProduct) => {
     if (!product.is_active || product.stock < 1) return;
@@ -301,9 +186,7 @@ export const SalesPage: React.FC = () => {
       setCustomerName('');
       setCashReceived('');
       setPaymentMethod('CASH');
-      setSalesPage(1);
       setInventoryRefreshKey((key) => key + 1);
-      setSalesRefreshKey((key) => key + 1);
       showToast('success', 'Transaksi Berhasil', `Transaksi ${response.data.sale.sale_code} berhasil dicatat.`);
     } catch (error) {
       showToast('error', 'Transaksi Gagal', getApiErrorMessage(error, 'Transaksi tidak dapat disimpan.'));
@@ -314,11 +197,20 @@ export const SalesPage: React.FC = () => {
 
   return (
     <div className="w-full space-y-6 pb-12">
-      <header>
-        <h1 className="text-2xl font-black tracking-tight text-slate-900">Penjualan Sparepart</h1>
-        <p className="mt-1 text-xs text-slate-500">
-          Catat pembelian sparepart tanpa membuat service order atau data kendaraan.
-        </p>
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-black tracking-tight text-slate-900">Penjualan Sparepart</h1>
+          <p className="mt-1 text-xs text-slate-500">
+            Catat pembelian sparepart tanpa membuat service order atau data kendaraan.
+          </p>
+        </div>
+        <Link
+          to="/auth-admin/sales/history"
+          className="inline-flex items-center justify-center gap-2 rounded-xl border border-red-100 bg-white px-4 py-2.5 text-xs font-bold text-red-700 shadow-xs transition hover:border-red-200 hover:bg-red-50"
+        >
+          <ReceiptText className="h-4 w-4" />
+          Riwayat Penjualan
+        </Link>
       </header>
 
       {lastSale && (
@@ -444,8 +336,8 @@ export const SalesPage: React.FC = () => {
           )}
         </section>
 
-        <form onSubmit={handleSubmitSale} className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-xs">
-          <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
+        <form onSubmit={handleSubmitSale} className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-xs xl:sticky xl:top-6 xl:flex xl:max-h-[calc(100vh-7rem)] xl:min-h-0 xl:flex-col">
+          <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4 xl:shrink-0">
             <div>
               <h2 className="text-sm font-black text-slate-900">Keranjang Transaksi</h2>
               <p className="mt-1 text-[11px] text-slate-500">{cart.length} jenis sparepart</p>
@@ -453,7 +345,7 @@ export const SalesPage: React.FC = () => {
             <ShoppingCart className="h-5 w-5 text-red-600" />
           </div>
 
-          <div className="max-h-[380px] space-y-3 overflow-y-auto p-4">
+          <div className="max-h-[380px] space-y-3 overflow-y-auto p-4 xl:min-h-0 xl:flex-1">
             {cart.length === 0 ? (
               <div className="flex min-h-32 flex-col items-center justify-center text-center">
                 <ShoppingCart className="h-8 w-8 text-slate-300" />
@@ -515,7 +407,7 @@ export const SalesPage: React.FC = () => {
             ))}
           </div>
 
-          <div className="space-y-4 border-t border-slate-100 bg-slate-50/60 p-4">
+          <div className="space-y-4 border-t border-slate-100 bg-slate-50/60 p-4 xl:shrink-0">
             <label className="block space-y-1.5">
               <span className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
                 <UserRound className="h-3.5 w-3.5" /> Nama pembeli (opsional)
@@ -592,86 +484,6 @@ export const SalesPage: React.FC = () => {
         </form>
       </div>
 
-      <section className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-xs">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
-          <div>
-            <h2 className="text-sm font-black text-slate-900">Transaksi Sparepart Terbaru</h2>
-            <p className="mt-1 text-[11px] text-slate-500">
-              {salesLoading ? 'Memuat riwayat...' : `${salesPagination.total} transaksi tercatat`}
-            </p>
-          </div>
-          <ReceiptText className="h-5 w-5 text-slate-400" />
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[760px] text-left text-xs">
-            <thead className="bg-slate-50 text-[10px] uppercase tracking-wide text-slate-500">
-              <tr>
-                <th className="px-5 py-3 font-bold">Waktu</th>
-                <th className="px-5 py-3 font-bold">Kode / Pembeli</th>
-                <th className="px-5 py-3 font-bold">Item</th>
-                <th className="px-5 py-3 font-bold">Pembayaran</th>
-                <th className="px-5 py-3 text-right font-bold">Total</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {salesLoading && (
-                <tr><td colSpan={5} className="px-5 py-10 text-center text-slate-400">Memuat riwayat transaksi...</td></tr>
-              )}
-              {!salesLoading && sales.map((sale) => (
-                <tr key={sale.id} className="hover:bg-slate-50/70">
-                  <td className="whitespace-nowrap px-5 py-4 text-slate-500">{formatDateTime(sale.paid_at)}</td>
-                  <td className="px-5 py-4">
-                    <p className="font-bold text-slate-800">{sale.sale_code}</p>
-                    <p className="mt-0.5 text-[10px] text-slate-500">{sale.customer_name || 'Pembeli umum'}</p>
-                  </td>
-                  <td className="max-w-sm px-5 py-4 text-slate-600">
-                    {sale.items.map((item) => `${item.product_name} × ${item.quantity}`).join(', ')}
-                  </td>
-                  <td className="px-5 py-4 text-slate-600">{paymentMethodLabel(sale.payment_method)}</td>
-                  <td className="whitespace-nowrap px-5 py-4 text-right font-extrabold tabular-nums text-slate-900">
-                    {formatCurrency(sale.total_amount)}
-                  </td>
-                </tr>
-              ))}
-              {!salesLoading && sales.length === 0 && (
-                <tr>
-                  <td colSpan={5} className="px-5 py-10 text-center">
-                    <p className="text-xs font-bold text-slate-700">Belum ada transaksi sparepart</p>
-                    <p className="mt-1 text-[11px] text-slate-500">Transaksi yang berhasil akan muncul di sini.</p>
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-        {salesPagination.last_page > 1 && (
-          <div className="flex items-center justify-between border-t border-slate-100 px-5 py-3 text-xs">
-            <span className="text-slate-500">
-              Halaman {salesPagination.current_page} dari {salesPagination.last_page}
-            </span>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => setSalesPage((page) => Math.max(1, page - 1))}
-                disabled={salesPagination.current_page <= 1 || salesLoading}
-                aria-label="Riwayat sebelumnya"
-                className="rounded-lg border border-slate-200 p-2 text-slate-700 disabled:opacity-40"
-              >
-                <ChevronLeft className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setSalesPage((page) => Math.min(salesPagination.last_page, page + 1))}
-                disabled={salesPagination.current_page >= salesPagination.last_page || salesLoading}
-                aria-label="Riwayat selanjutnya"
-                className="rounded-lg border border-slate-200 p-2 text-slate-700 disabled:opacity-40"
-              >
-                <ChevronRight className="h-4 w-4" />
-              </button>
-            </div>
-          </div>
-        )}
-      </section>
     </div>
   );
 };

@@ -14,8 +14,153 @@ use Illuminate\Validation\ValidationException;
 class WorkshopController extends Controller
 {
     // 1. Ambil daftar antrean servis aktif
-    public function index()
+    public function index(Request $request)
     {
+        if ($request->filled('stage')) {
+            $stageStatuses = [
+                'diagnosis' => ['QUEUED', 'INSPECTING', 'INSPECTED'],
+                'waiting_acc' => ['PENDING_ACC', 'WAITING_ACC'],
+                'in_progress' => ['IN_PROGRESS'],
+                'ready' => ['READY_FOR_PICKUP', 'READY'],
+                'all' => [
+                    'QUEUED',
+                    'INSPECTING',
+                    'INSPECTED',
+                    'PENDING_ACC',
+                    'WAITING_ACC',
+                    'IN_PROGRESS',
+                    'READY_FOR_PICKUP',
+                    'READY',
+                    'COMPLETED',
+                    'CANCELLED',
+                ],
+            ];
+            $validated = $request->validate([
+                'stage' => ['required', 'in:diagnosis,waiting_acc,in_progress,ready,all'],
+            ]);
+            $statuses = $stageStatuses[$validated['stage']];
+
+            $orders = ServiceOrder::query()
+                ->select([
+                    'id',
+                    'order_code',
+                    'customer_id',
+                    'vehicle_id',
+                    'plate_number',
+                    'current_mileage_km',
+                    'initial_complaint',
+                    'status',
+                    'total_amount',
+                    'created_at',
+                ])
+                ->with([
+                    'customer:id,name,whatsapp_number',
+                    'vehicle:id,brand_model',
+                    'items:id,service_order_id,price,cost,quantity,subtotal',
+                ])
+                ->whereIn('status', $statuses)
+                ->orderByDesc('created_at')
+                ->orderByDesc('id')
+                ->get();
+            $statusCounts = ServiceOrder::query()
+                ->selectRaw('status, COUNT(*) as order_count')
+                ->groupBy('status')
+                ->pluck('order_count', 'status')
+                ->map(fn ($count) => (int) $count)
+                ->all();
+
+            return response()->json([
+                'status' => 'success',
+                'orders' => $orders,
+                'status_counts' => $statusCounts,
+            ]);
+        }
+
+        if ($request->boolean('notifications')) {
+            $notificationStatuses = [
+                'QUEUED',
+                'INSPECTED',
+                'PENDING_ACC',
+                'WAITING_ACC',
+                'READY_FOR_PICKUP',
+                'READY',
+            ];
+            $notificationQuery = ServiceOrder::query()->whereIn('status', $notificationStatuses);
+            $notificationCount = (clone $notificationQuery)->count();
+            $notifications = $notificationQuery
+                ->select(['id', 'order_code', 'customer_id', 'plate_number', 'status', 'created_at'])
+                ->with('customer:id,name')
+                ->orderByDesc('created_at')
+                ->orderByDesc('id')
+                ->limit(10)
+                ->get();
+
+            return response()->json([
+                'status' => 'success',
+                'orders' => $notifications,
+                'notification_count' => $notificationCount,
+            ]);
+        }
+
+        if ($request->boolean('dashboard')) {
+            $dashboardSince = now()->subDays(29)->startOfDay();
+            $latestOrderIds = ServiceOrder::query()
+                ->select('id')
+                ->orderByDesc('created_at')
+                ->orderByDesc('id')
+                ->limit(7);
+
+            $orders = ServiceOrder::query()
+                ->select([
+                    'id',
+                    'order_code',
+                    'customer_id',
+                    'vehicle_id',
+                    'plate_number',
+                    'initial_complaint',
+                    'status',
+                    'total_amount',
+                    'created_at',
+                    'paid_at',
+                ])
+                ->with([
+                    'customer:id,name',
+                    'vehicle:id,brand_model',
+                ])
+                ->where(function ($query) use ($dashboardSince, $latestOrderIds) {
+                    $query->where('created_at', '>=', $dashboardSince)
+                        ->orWhere('paid_at', '>=', $dashboardSince)
+                        ->orWhereIn('id', $latestOrderIds);
+                })
+                ->orderByDesc('created_at')
+                ->orderByDesc('id')
+                ->get();
+
+            $activeStatuses = [
+                'QUEUED',
+                'INSPECTING',
+                'INSPECTED',
+                'PENDING_ACC',
+                'WAITING_ACC',
+                'IN_PROGRESS',
+                'READY_FOR_PICKUP',
+                'READY',
+            ];
+            $statusCounts = ServiceOrder::query()
+                ->whereIn('status', $activeStatuses)
+                ->selectRaw('status, COUNT(*) as order_count')
+                ->groupBy('status')
+                ->pluck('order_count', 'status')
+                ->map(fn ($count) => (int) $count)
+                ->all();
+
+            return response()->json([
+                'status' => 'success',
+                'orders' => $orders,
+                'status_counts' => $statusCounts,
+            ]);
+        }
+
         $orders = ServiceOrder::with(['customer', 'vehicle', 'items'])
             ->orderBy('created_at', 'desc')
             ->get();
@@ -32,7 +177,11 @@ class WorkshopController extends Controller
             'search' => 'nullable|string|max:255',
             'page' => 'nullable|integer|min:1',
             'per_page' => 'nullable|integer|min:1|max:100',
+            'date_from' => 'nullable|date',
+            'date_to' => 'nullable|date|after_or_equal:date_from',
+            'reminder_due' => 'nullable|boolean',
         ]);
+        $reminderDue = $request->boolean('reminder_due');
 
         $query = ServiceOrder::query()
             ->select([
@@ -61,10 +210,25 @@ class WorkshopController extends Controller
             });
         }
 
-        $orders = $query
-            ->orderByDesc('created_at')
-            ->orderByDesc('id')
-            ->paginate($validated['per_page'] ?? 10);
+        if (! empty($validated['date_from'])) {
+            $query->whereDate('created_at', '>=', $validated['date_from']);
+        }
+
+        if (! empty($validated['date_to'])) {
+            $query->whereDate('created_at', '<=', $validated['date_to']);
+        }
+
+        if ($reminderDue) {
+            $query->where('status', 'COMPLETED')
+                ->where('created_at', '<', now()->subDays(180))
+                ->orderBy('created_at')
+                ->orderBy('id');
+        } else {
+            $query->orderByDesc('created_at')
+                ->orderByDesc('id');
+        }
+
+        $orders = $query->paginate($validated['per_page'] ?? 10);
 
         return response()->json([
             'status' => 'success',

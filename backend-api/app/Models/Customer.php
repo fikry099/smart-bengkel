@@ -30,6 +30,17 @@ class Customer extends Authenticatable
         'phone_change_otp_expires_at',
     ];
 
+    protected static function booted(): void
+    {
+        static::created(function (Customer $customer): void {
+            if (! $customer->getAttribute('customer_code')) {
+                $customer->forceFill([
+                    'customer_code' => 'P-'.str_pad((string) $customer->getKey(), 6, '0', STR_PAD_LEFT),
+                ])->saveQuietly();
+            }
+        });
+    }
+
     public function vehicles()
     {
         return $this->hasMany(Vehicle::class);

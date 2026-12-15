@@ -13,6 +13,12 @@ class Vehicle extends Model
         'customer_id',
         'plate_number',
         'brand_model',
+        'year',
+        'transmission',
+    ];
+
+    protected $casts = [
+        'year' => 'integer',
     ];
 
     // Relasi ke Customer (Pemilik Kendaraan)

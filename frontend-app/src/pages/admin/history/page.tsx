@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
+  CalendarDays,
   ChevronLeft,
   ChevronRight,
   ChevronsLeft,
   ChevronsRight,
-  RefreshCw,
+  MessageCircle,
   Search,
 } from 'lucide-react';
 import API from '../../../services/api';
@@ -29,9 +30,11 @@ export const HistoryPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState(searchFromUrl);
   const [debouncedSearch, setDebouncedSearch] = useState(searchFromUrl);
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const [reminderMode, setReminderMode] = useState(false);
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(10);
-  const [refreshKey, setRefreshKey] = useState(0);
   const [pagination, setPagination] = useState<HistoryPagination>({
     current_page: 1,
     last_page: 1,
@@ -66,6 +69,9 @@ export const HistoryPage: React.FC = () => {
             page,
             per_page: perPage,
             search: debouncedSearch.trim() || undefined,
+            date_from: dateFrom || undefined,
+            date_to: dateTo || undefined,
+            reminder_due: reminderMode ? 1 : undefined,
           },
           signal: controller.signal,
         });
@@ -89,7 +95,7 @@ export const HistoryPage: React.FC = () => {
     void fetchHistoryOrders();
 
     return () => controller.abort();
-  }, [page, perPage, debouncedSearch, refreshKey]);
+  }, [page, perPage, debouncedSearch, dateFrom, dateTo, reminderMode]);
 
   const openOrder = (order: any) => {
     if (order.status === 'COMPLETED') {
@@ -98,6 +104,41 @@ export const HistoryPage: React.FC = () => {
     }
 
     navigate(`/auth-admin/workshop/${order.id}?stage=history`);
+  };
+
+  const toggleReminderMode = () => {
+    const nextReminderMode = !reminderMode;
+    setReminderMode(nextReminderMode);
+    if (nextReminderMode) {
+      setDateFrom('');
+      setDateTo('');
+    }
+    setPage(1);
+  };
+
+  const openReminderDraft = (order: any) => {
+    const rawPhone = order.customer?.whatsapp_number || order.whatsapp_number || '';
+    let phone = rawPhone.replace(/\D/g, '');
+
+    if (phone.startsWith('0')) {
+      phone = `62${phone.slice(1)}`;
+    } else if (phone.startsWith('8')) {
+      phone = `62${phone}`;
+    }
+
+    if (!phone) {
+      showToast('error', 'Nomor tidak tersedia', 'Nomor WhatsApp pelanggan belum tersedia.');
+      return;
+    }
+
+    const message = [
+      'Selamat pagi Bapak..semoga sehat selalu..🙏🏼',
+      '',
+      'kami dari bengkel Bekti Auto Solution (BAS) mau menginformasikan kalau mobilnya sudah mendekati jadwal service berkala..',
+      'untuk konsultasi atau booking service bisa WA di nomor ini nggih..terima kasih 🙏🏼😊',
+    ].join('\n');
+
+    window.open(`https://wa.me/${phone}?text=${encodeURIComponent(message)}`, '_blank', 'noopener,noreferrer');
   };
 
   return (
@@ -112,11 +153,16 @@ export const HistoryPage: React.FC = () => {
 
         <button
           type="button"
-          onClick={() => setRefreshKey((key) => key + 1)}
-          className="bg-white hover:bg-slate-100 text-slate-700 font-bold py-2.5 px-4 rounded-xl flex items-center justify-center gap-2 text-xs border border-slate-200 transition shadow-xs cursor-pointer"
+          onClick={toggleReminderMode}
+          aria-pressed={reminderMode}
+          className={`font-bold py-2.5 px-4 rounded-xl flex items-center justify-center gap-2 text-xs border transition shadow-xs cursor-pointer ${
+            reminderMode
+              ? 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-600'
+              : 'bg-white hover:bg-emerald-50 text-emerald-700 border-emerald-200'
+          }`}
         >
-          <RefreshCw className="w-4 h-4" />
-          <span>Refresh Order</span>
+          <MessageCircle className="w-4 h-4" />
+          <span>{reminderMode ? 'Semua Riwayat' : 'Reminder Service'}</span>
         </button>
       </div>
 
@@ -124,7 +170,11 @@ export const HistoryPage: React.FC = () => {
         <div className="flex flex-col md:flex-row justify-between items-center gap-4">
           <div className="w-full">
             <h2 className="text-sm font-bold text-slate-900">Daftar Order</h2>
-            <p className="text-[11px] text-slate-500">{pagination.total} order ditampilkan</p>
+            <p className="text-[11px] text-slate-500">
+              {reminderMode
+                ? `${pagination.total} order selesai lebih dari 180 hari lalu`
+                : `${pagination.total} order ditampilkan`}
+            </p>
           </div>
 
           <div className="relative w-full md:w-72">
@@ -139,11 +189,62 @@ export const HistoryPage: React.FC = () => {
           </div>
         </div>
 
+        <div className="grid grid-cols-1 items-end gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
+          <label className="block space-y-1.5">
+            <span className="flex items-center gap-1.5 text-[11px] font-bold text-slate-600">
+              <CalendarDays className="h-3.5 w-3.5 text-red-600" />
+              Dari tanggal
+            </span>
+            <input
+              type="date"
+              value={dateFrom}
+              onChange={(event) => {
+                const nextDateFrom = event.target.value;
+                setDateFrom(nextDateFrom);
+                if (dateTo && nextDateFrom > dateTo) setDateTo('');
+                setPage(1);
+              }}
+              className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 outline-none transition focus:border-red-500 focus:ring-2 focus:ring-red-100"
+            />
+          </label>
+
+          <label className="block space-y-1.5">
+            <span className="flex items-center gap-1.5 text-[11px] font-bold text-slate-600">
+              <CalendarDays className="h-3.5 w-3.5 text-red-600" />
+              Sampai tanggal
+            </span>
+            <input
+              type="date"
+              value={dateTo}
+              min={dateFrom || undefined}
+              onChange={(event) => {
+                setDateTo(event.target.value);
+                setPage(1);
+              }}
+              className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 outline-none transition focus:border-red-500 focus:ring-2 focus:ring-red-100"
+            />
+          </label>
+
+          <button
+            type="button"
+            onClick={() => {
+              setDateFrom('');
+              setDateTo('');
+              setPage(1);
+            }}
+            disabled={!dateFrom && !dateTo}
+            className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-600 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            Reset tanggal
+          </button>
+        </div>
+
         <WorkshopTable
           orders={orders}
           loading={loading}
           onSelectOrder={openOrder}
           onPrimaryAction={openOrder}
+          onReminder={reminderMode ? openReminderDraft : undefined}
         />
 
         {!loading && pagination.total > 0 && (

@@ -24,6 +24,8 @@ class ReceptionController extends Controller
             'whatsapp_number'     => 'required|string',
             'customer_address'    => 'nullable|string',
             'vehicle_brand_model' => 'required|string',
+            'vehicle_year'        => ['required', 'integer', 'min:1886', 'max:'.(date('Y') + 1)],
+            'transmission'        => 'required|in:AT,MT,CVT',
             'current_mileage_km'  => 'nullable|numeric',
             'initial_complaint'   => 'required|string',
             'queue_type'          => 'required|in:onsite,drop_off',
@@ -68,11 +70,23 @@ class ReceptionController extends Controller
                 [
                     'customer_id' => $customer->id,
                     'brand_model' => $validated['vehicle_brand_model'],
+                    'year' => $validated['vehicle_year'],
+                    'transmission' => $validated['transmission'],
                 ]
             );
 
+            $vehicleUpdateData = [];
             if ($vehicle->brand_model !== $validated['vehicle_brand_model']) {
-                $vehicle->update(['brand_model' => $validated['vehicle_brand_model']]);
+                $vehicleUpdateData['brand_model'] = $validated['vehicle_brand_model'];
+            }
+            if ($vehicle->year !== (int) $validated['vehicle_year']) {
+                $vehicleUpdateData['year'] = $validated['vehicle_year'];
+            }
+            if ($vehicle->getAttribute('transmission') !== $validated['transmission']) {
+                $vehicleUpdateData['transmission'] = $validated['transmission'];
+            }
+            if ($vehicleUpdateData !== []) {
+                $vehicle->update($vehicleUpdateData);
             }
 
             // 4. Hitung Total Estimasi Biaya Awal

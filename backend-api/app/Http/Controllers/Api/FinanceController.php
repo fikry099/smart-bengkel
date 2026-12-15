@@ -20,26 +20,8 @@ class FinanceController extends Controller
             'payments_per_page' => 'nullable|integer|min:1|max:100',
         ]);
 
-        $paidOrders = ServiceOrder::query()
-            ->where('status', 'COMPLETED')
-            ->whereNotNull('paid_at')
-            ->whereNotNull('payment_method');
-
-        $totalServiceIncome = (clone $paidOrders)->sum('total_amount');
-        $totalRetailIncome = RetailSale::sum('total_amount');
-        $totalIncome = (float) $totalServiceIncome + (float) $totalRetailIncome;
-        $totalHpp = DB::table('order_items')
-            ->join('service_orders', 'service_orders.id', '=', 'order_items.service_order_id')
-            ->join('products', 'products.id', '=', 'order_items.product_id')
-            ->where('service_orders.status', 'COMPLETED')
-            ->whereNotNull('service_orders.paid_at')
-            ->whereNotNull('service_orders.payment_method')
-            ->where('order_items.item_type', 'sparepart')
-            ->sum(DB::raw('products.cost_price * order_items.quantity'));
-        $totalRetailHpp = DB::table('retail_sale_items')
-            ->sum(DB::raw('unit_cost * quantity'));
-        $totalHpp = (float) $totalHpp + (float) $totalRetailHpp;
-        $totalExpenses = Expense::sum('amount');
+        $summary = $this->calculateSummary();
+        $paidOrders = $this->paidOrdersQuery();
 
         $workshopPayments = (clone $paidOrders)->selectRaw(
             "id, order_code as transaction_code, plate_number as detail, 'SERVICE' as transaction_type, total_amount, payment_method, amount_received, change_amount, paid_at"
@@ -75,13 +57,7 @@ class FinanceController extends Controller
             );
 
         return response()->json([
-            'summary' => [
-                'total_income' => round((float) $totalIncome, 2),
-                'total_hpp' => round((float) $totalHpp, 2),
-                'total_expenses' => round((float) $totalExpenses, 2),
-                'gross_profit' => round((float) $totalIncome - (float) $totalHpp, 2),
-                'net_profit' => round((float) $totalIncome - (float) $totalHpp - (float) $totalExpenses, 2),
-            ],
+            'summary' => $summary,
             'payments' => $payments->items(),
             'payments_pagination' => [
                 'current_page' => $payments->currentPage(),
@@ -101,6 +77,137 @@ class FinanceController extends Controller
                 'to' => $expenses->lastItem(),
             ],
         ]);
+    }
+
+    public function exportData()
+    {
+        $orders = $this->paidOrdersQuery()
+            ->with(['customer:id,name', 'items.product.category'])
+            ->orderByDesc('paid_at')
+            ->orderByDesc('id')
+            ->get();
+        $retailSales = RetailSale::query()
+            ->with(['items.product.category'])
+            ->orderByDesc('paid_at')
+            ->orderByDesc('id')
+            ->get();
+
+        $payments = [];
+        foreach ($orders as $order) {
+            $oilAmount = 0;
+            $sparepartAmount = 0;
+
+            foreach ($order->items as $item) {
+                $itemAmount = (float) ($item->subtotal ?: ((float) $item->price * (int) $item->quantity));
+                $isOil = str_contains(
+                    mb_strtolower($item->product?->category?->name ?? ''),
+                    'oli'
+                );
+
+                if ($item->item_type === 'sparepart' && $isOil) {
+                    $oilAmount += $itemAmount;
+                } elseif ($item->item_type === 'sparepart') {
+                    $sparepartAmount += $itemAmount;
+                }
+            }
+
+            $jasaAmount = max(0, (float) $order->total_amount - $sparepartAmount - $oilAmount);
+            $payments[] = [
+                'id' => $order->id,
+                'transaction_code' => $order->order_code,
+                'transaction_type' => 'SERVICE',
+                'customer_name' => $order->customer?->name,
+                'detail' => $order->plate_number,
+                'jasa_amount' => round($jasaAmount, 2),
+                'sparepart_amount' => round($sparepartAmount, 2),
+                'oil_amount' => round($oilAmount, 2),
+                'payment_method' => $order->payment_method,
+                'paid_at' => $order->paid_at->toIso8601String(),
+            ];
+        }
+
+        foreach ($retailSales as $sale) {
+            $oilAmount = 0;
+            foreach ($sale->items as $item) {
+                $isOil = str_contains(
+                    mb_strtolower($item->product?->category?->name ?? ''),
+                    'oli'
+                );
+                if ($isOil) {
+                    $oilAmount += (float) $item->subtotal;
+                }
+            }
+
+            $payments[] = [
+                'id' => $sale->id,
+                'transaction_code' => $sale->sale_code,
+                'transaction_type' => 'SPAREPART',
+                'customer_name' => $sale->customer_name,
+                'detail' => $sale->customer_name,
+                'jasa_amount' => 0,
+                'sparepart_amount' => round(max(0, (float) $sale->total_amount - $oilAmount), 2),
+                'oil_amount' => round($oilAmount, 2),
+                'payment_method' => $sale->payment_method,
+                'paid_at' => $sale->paid_at->toIso8601String(),
+            ];
+        }
+
+        usort($payments, static function (array $left, array $right): int {
+            $dateComparison = strcmp($right['paid_at'], $left['paid_at']);
+            return $dateComparison !== 0
+                ? $dateComparison
+                : $right['id'] <=> $left['id'];
+        });
+
+        return response()->json([
+            'summary' => $this->calculateSummary(),
+            'payments' => $payments,
+            'expenses' => Expense::query()
+                ->orderByDesc('expense_date')
+                ->orderByDesc('id')
+                ->get(),
+        ]);
+    }
+
+    private function paidOrdersQuery()
+    {
+        return ServiceOrder::query()
+            ->where('status', 'COMPLETED')
+            ->whereNotNull('paid_at')
+            ->whereNotNull('payment_method');
+    }
+
+    private function calculateSummary(): array
+    {
+        $paidOrders = $this->paidOrdersQuery();
+        $totalServiceIncome = (float) (clone $paidOrders)->sum('total_amount');
+        $totalRetailIncome = (float) RetailSale::sum('total_amount');
+        $totalIncome = $totalServiceIncome + $totalRetailIncome;
+
+        $totalServiceHpp = (float) DB::table('order_items')
+            ->join('service_orders', 'service_orders.id', '=', 'order_items.service_order_id')
+            ->join('products', 'products.id', '=', 'order_items.product_id')
+            ->where('service_orders.status', 'COMPLETED')
+            ->whereNotNull('service_orders.paid_at')
+            ->whereNotNull('service_orders.payment_method')
+            ->where('order_items.item_type', 'sparepart')
+            ->sum(DB::raw('products.cost_price * order_items.quantity'));
+        $totalRetailHpp = (float) DB::table('retail_sale_items')
+            ->sum(DB::raw('unit_cost * quantity'));
+        $totalHpp = $totalServiceHpp + $totalRetailHpp;
+        $totalExpenses = (float) Expense::sum('amount');
+
+        return [
+            'total_income' => round($totalIncome, 2),
+            'total_service_income' => round($totalServiceIncome, 2),
+            'total_retail_income' => round($totalRetailIncome, 2),
+            'total_hpp' => round($totalHpp, 2),
+            'total_service_hpp' => round($totalServiceHpp, 2),
+            'total_retail_hpp' => round($totalRetailHpp, 2),
+            'total_expenses' => round($totalExpenses, 2),
+            'gross_profit' => round($totalIncome - $totalHpp, 2),
+            'net_profit' => round($totalIncome - $totalHpp - $totalExpenses, 2),
+        ];
     }
 
     public function revenueTrend(Request $request)

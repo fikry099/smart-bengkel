@@ -25,8 +25,10 @@ interface CustomerApiError {
   errors?: Record<string, string[]>;
 }
 
-interface VehicleDraft extends CustomerVehicleInput {
+interface VehicleDraft extends Omit<CustomerVehicleInput, 'year' | 'transmission'> {
   id: number | null;
+  year: number | '';
+  transmission: 'AT' | 'MT' | 'CVT' | '';
 }
 
 const normalizePhone = (value: string) => {
@@ -82,6 +84,8 @@ export const CustomerAccountPage: React.FC = () => {
     id: null,
     plate_number: '',
     brand_model: '',
+    year: '',
+    transmission: '',
   });
   const [isVehicleFormOpen, setIsVehicleFormOpen] = useState(false);
   const [isSavingVehicle, setIsSavingVehicle] = useState(false);
@@ -190,7 +194,7 @@ export const CustomerAccountPage: React.FC = () => {
   };
 
   const startVehicleAdd = () => {
-    setVehicleDraft({ id: null, plate_number: '', brand_model: '' });
+    setVehicleDraft({ id: null, plate_number: '', brand_model: '', year: '', transmission: '' });
     setVehicleErrors({});
     setVehicleSaveError(null);
     setIsVehicleFormOpen(true);
@@ -201,6 +205,8 @@ export const CustomerAccountPage: React.FC = () => {
       id: vehicle.id,
       plate_number: vehicle.plate_number,
       brand_model: vehicle.brand_model,
+      year: vehicle.year ?? '',
+      transmission: vehicle.transmission ?? '',
     });
     setVehicleErrors({});
     setVehicleSaveError(null);
@@ -216,6 +222,8 @@ export const CustomerAccountPage: React.FC = () => {
     const input: CustomerVehicleInput = {
       plate_number: vehicleDraft.plate_number.trim(),
       brand_model: vehicleDraft.brand_model.trim(),
+      year: vehicleDraft.year === '' ? null : vehicleDraft.year,
+      transmission: vehicleDraft.transmission || null,
     };
 
     try {
@@ -272,6 +280,7 @@ export const CustomerAccountPage: React.FC = () => {
             <div>
               <h2 className="text-base font-extrabold text-slate-900">{customerName}</h2>
               <p className="mt-1 text-xs text-slate-500">Pelanggan Bekti Auto Solution</p>
+              <p className="mt-1 text-xs font-bold text-red-600">ID Pelanggan: {profile?.customer_code || 'Memuat...'}</p>
             </div>
             <button
               type="button"
@@ -473,6 +482,7 @@ export const CustomerAccountPage: React.FC = () => {
                   </p>
                 )}
 
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <label className="block space-y-1.5">
                   <span className="text-xs font-bold text-slate-700">Merek / model mobil</span>
                   <input
@@ -491,6 +501,48 @@ export const CustomerAccountPage: React.FC = () => {
                 </label>
 
                 <label className="block space-y-1.5">
+                  <span className="text-xs font-bold text-slate-700">Tahun mobil</span>
+                  <input
+                    type="number"
+                    min="1886"
+                    max={new Date().getFullYear() + 1}
+                    value={vehicleDraft.year}
+                    onChange={(event) => {
+                      setVehicleDraft((current) => ({
+                        ...current,
+                        year: event.target.value === '' ? '' : Number(event.target.value),
+                      }));
+                      setVehicleErrors({});
+                    }}
+                    placeholder="Contoh: 2020"
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm text-slate-900 outline-none transition focus:border-red-500 focus:ring-2 focus:ring-red-100"
+                  />
+                  {vehicleErrors.year && <span className="block text-xs text-red-600">{vehicleErrors.year}</span>}
+                </label>
+
+                <label className="block space-y-1.5">
+                  <span className="text-xs font-bold text-slate-700">Transmisi</span>
+                  <select
+                    value={vehicleDraft.transmission}
+                    onChange={(event) => {
+                      const value = event.target.value;
+                      setVehicleDraft((current) => ({
+                        ...current,
+                        transmission: value === 'AT' || value === 'MT' || value === 'CVT' ? value : '',
+                      }));
+                      setVehicleErrors({});
+                    }}
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm text-slate-900 outline-none transition focus:border-red-500 focus:ring-2 focus:ring-red-100"
+                  >
+                    <option value="">Pilih transmisi</option>
+                    <option value="AT">AT (Otomatis)</option>
+                    <option value="MT">MT (Manual)</option>
+                    <option value="CVT">CVT</option>
+                  </select>
+                  {vehicleErrors.transmission && <span className="block text-xs text-red-600">{vehicleErrors.transmission}</span>}
+                </label>
+
+                <label className="block space-y-1.5">
                   <span className="text-xs font-bold text-slate-700">Nomor polisi</span>
                   <input
                     type="text"
@@ -506,6 +558,7 @@ export const CustomerAccountPage: React.FC = () => {
                   />
                   {vehicleErrors.plate_number && <span className="block text-xs text-red-600">{vehicleErrors.plate_number}</span>}
                 </label>
+                </div>
 
                 <div className="flex gap-2 pt-1">
                   <button
@@ -545,6 +598,9 @@ export const CustomerAccountPage: React.FC = () => {
                     <div className="min-w-0 flex-1">
                       <h4 className="truncate text-sm font-extrabold">{vehicle.brand_model}</h4>
                       <p className="mt-1 font-mono text-xs text-slate-300">{vehicle.plate_number}</p>
+                      <p className="mt-1 text-xs text-slate-400">
+                        {[vehicle.year, vehicle.transmission].filter(Boolean).join(' · ') || 'Detail tahun/transmisi belum diisi'}
+                      </p>
                     </div>
                     <button
                       type="button"

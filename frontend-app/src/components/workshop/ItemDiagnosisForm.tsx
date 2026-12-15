@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Trash2,
   Search,
@@ -16,17 +16,21 @@ import {
   ChevronsLeft,
   ChevronsRight,
   FolderOpen,
+  Minus,
+  Plus,
 } from 'lucide-react';
 import API from '../../services/api';
 import { showToast } from '../../utils/swalHelper';
 
 interface ItemDiagnosisFormProps {
+  orderId: number | string;
   items: any[];
   onAddItem: (itemData: { name: string; price: number; type: string; product_id?: number }) => void;
+  onUpdateItem: (itemId: number, quantity: number) => Promise<boolean>;
   onDeleteItem: (id: number) => void;
   additionalCost: number;
   additionalCostReason: string;
-  onSaveAdditionalCost: (cost: number, reason: string) => void;
+  onSaveAdditionalCost: (cost: number, reason: string) => Promise<boolean>;
   isReadOnly: boolean;
 }
 
@@ -34,8 +38,10 @@ const formatThousands = (value: string | number) =>
   String(value).replace(/\D/g, '').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 
 export const ItemDiagnosisForm: React.FC<ItemDiagnosisFormProps> = ({
+  orderId,
   items,
   onAddItem,
+  onUpdateItem,
   onDeleteItem,
   additionalCost,
   additionalCostReason,
@@ -73,11 +79,17 @@ export const ItemDiagnosisForm: React.FC<ItemDiagnosisFormProps> = ({
 
   const [costInput, setCostInput] = useState(additionalCost ? formatThousands(additionalCost) : '');
   const [reasonInput, setReasonInput] = useState(additionalCostReason || '');
+  const [isSavingAdditionalCost, setIsSavingAdditionalCost] = useState(false);
+  const [quantityDrafts, setQuantityDrafts] = useState<Record<number, string>>({});
+  const [updatingItemId, setUpdatingItemId] = useState<number | null>(null);
+  const orderIdRef = useRef(orderId);
 
   useEffect(() => {
+    if (orderIdRef.current === orderId) return;
+    orderIdRef.current = orderId;
     setCostInput(additionalCost ? formatThousands(additionalCost) : '');
     setReasonInput(additionalCostReason || '');
-  }, [additionalCost, additionalCostReason]);
+  }, [orderId, additionalCost, additionalCostReason]);
 
   const getCategoryName = (categoryData: any): string => {
     if (!categoryData) return 'Umum';
@@ -187,9 +199,57 @@ export const ItemDiagnosisForm: React.FC<ItemDiagnosisFormProps> = ({
     setIsSearchModalOpen(false);
   };
 
+  const saveAdditionalCost = async (cost: number, reason: string) => {
+    if (isSavingAdditionalCost) return;
+
+    setIsSavingAdditionalCost(true);
+    try {
+      if (await onSaveAdditionalCost(cost, reason)) {
+        setCostInput('');
+        setReasonInput('');
+      }
+    } finally {
+      setIsSavingAdditionalCost(false);
+    }
+  };
+
   const handleApplyAdditionalCost = () => {
     const costVal = parseInt(costInput.replace(/\./g, ''), 10) || 0;
-    onSaveAdditionalCost(costVal, reasonInput);
+    return saveAdditionalCost(costVal, reasonInput);
+  };
+
+  const handleDeleteAdditionalCost = () => saveAdditionalCost(0, '');
+
+  const clearQuantityDraft = (itemId: number) => {
+    setQuantityDrafts((current) => {
+      const next = { ...current };
+      delete next[itemId];
+      return next;
+    });
+  };
+
+  const saveItemQuantity = async (item: any, quantity: number) => {
+    const currentQuantity = parseInt(item.quantity ?? item.qty ?? 1, 10);
+    if (!Number.isInteger(quantity) || quantity < 1) {
+      clearQuantityDraft(item.id);
+      showToast('warning', 'Kuantitas tidak valid', 'Masukkan jumlah minimal 1.');
+      return;
+    }
+
+    if (quantity === currentQuantity) {
+      clearQuantityDraft(item.id);
+      return;
+    }
+
+    if (updatingItemId !== null) return;
+
+    setUpdatingItemId(item.id);
+    try {
+      await onUpdateItem(item.id, quantity);
+    } finally {
+      clearQuantityDraft(item.id);
+      setUpdatingItemId(null);
+    }
   };
 
   const filteredCategories = categories.filter((cat) =>
@@ -210,9 +270,15 @@ export const ItemDiagnosisForm: React.FC<ItemDiagnosisFormProps> = ({
             {items.map((item, idx) => {
               const priceVal = parseFloat(item.price ?? item.cost ?? item.selling_price ?? 0);
               const qtyVal = parseInt(item.quantity ?? item.qty ?? 1);
+              const quantityDraft = quantityDrafts[item.id] ?? String(qtyVal);
+              const parsedDraftQuantity = Number(quantityDraft);
+              const displayQuantity =
+                Number.isInteger(parsedDraftQuantity) && parsedDraftQuantity > 0
+                  ? parsedDraftQuantity
+                  : qtyVal;
               const hasPrice = item.price != null || item.cost != null || item.selling_price != null;
               const hasQuantity = item.quantity != null || item.qty != null;
-              const subtotal = hasPrice && hasQuantity ? priceVal * qtyVal : null;
+              const subtotal = hasPrice && hasQuantity ? priceVal * displayQuantity : null;
               const typeLabel =
                 item.item_type ||
                 item.type ||
@@ -221,7 +287,7 @@ export const ItemDiagnosisForm: React.FC<ItemDiagnosisFormProps> = ({
               return (
                 <div
                   key={idx}
-                  className="flex justify-between items-center p-3 bg-slate-50 hover:bg-slate-100/80 rounded-xl border border-slate-200/70 text-xs transition"
+                  className="flex flex-col justify-between gap-3 rounded-xl border border-slate-200/70 bg-slate-50 p-3 text-xs transition hover:bg-slate-100/80 sm:flex-row sm:items-center"
                 >
                   <div className="space-y-0.5">
                     <div className="flex items-center gap-2">
@@ -251,12 +317,55 @@ export const ItemDiagnosisForm: React.FC<ItemDiagnosisFormProps> = ({
                     </div>
                     <span className="text-[10px] text-slate-500 font-mono">
                       {hasPrice
-                        ? `Rp ${priceVal.toLocaleString('id-ID')}${hasQuantity ? ` x ${qtyVal}` : ''}`
+                        ? `Rp ${priceVal.toLocaleString('id-ID')}${hasQuantity ? ` x ${displayQuantity}` : ''}`
                         : 'Rincian harga tidak tersimpan'}
                     </span>
                   </div>
 
                   <div className="flex items-center gap-3">
+                    {!isReadOnly && item.id != null && (
+                      <div className="flex items-center rounded-lg border border-slate-200 bg-white p-0.5">
+                        <button
+                          type="button"
+                          onMouseDown={(event) => event.preventDefault()}
+                          onClick={() => void saveItemQuantity(item, Math.max(1, displayQuantity - 1))}
+                          disabled={updatingItemId !== null || displayQuantity <= 1}
+                          aria-label={`Kurangi kuantitas ${item.item_name || item.name}`}
+                          className="grid h-7 w-7 place-items-center rounded-md text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                          <Minus className="h-3.5 w-3.5" />
+                        </button>
+                        <input
+                          type="number"
+                          min={1}
+                          step={1}
+                          value={quantityDraft}
+                          onChange={(event) => setQuantityDrafts((current) => ({
+                            ...current,
+                            [item.id]: event.target.value,
+                          }))}
+                          onBlur={(event) => void saveItemQuantity(item, Number(event.currentTarget.value))}
+                          onKeyDown={(event) => {
+                            if (event.key === 'Enter') event.currentTarget.blur();
+                            if (event.key === 'Escape') clearQuantityDraft(item.id);
+                          }}
+                          disabled={updatingItemId !== null}
+                          aria-label={`Kuantitas ${item.item_name || item.name}`}
+                          title="Ketik jumlah lalu tekan Enter atau klik di luar untuk menyimpan"
+                          className="w-12 border-x border-slate-100 bg-transparent py-1 text-center text-xs font-bold text-slate-800 outline-none disabled:opacity-50"
+                        />
+                        <button
+                          type="button"
+                          onMouseDown={(event) => event.preventDefault()}
+                          onClick={() => void saveItemQuantity(item, displayQuantity + 1)}
+                          disabled={updatingItemId !== null}
+                          aria-label={`Tambah kuantitas ${item.item_name || item.name}`}
+                          className="grid h-7 w-7 place-items-center rounded-md text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    )}
                     <span className="font-black text-slate-900">
                       {subtotal === null ? 'Rincian tidak tersimpan' : `Rp ${subtotal.toLocaleString('id-ID')}`}
                     </span>
@@ -287,9 +396,23 @@ export const ItemDiagnosisForm: React.FC<ItemDiagnosisFormProps> = ({
                   </div>
                   <span className="text-[10px] text-amber-700">Pengerjaan rumit / penyesuaian khusus</span>
                 </div>
-                <span className="font-black text-amber-900">
-                  Rp {additionalCost.toLocaleString('id-ID')}
-                </span>
+                <div className="flex items-center gap-3">
+                  <span className="font-black text-amber-900">
+                    Rp {additionalCost.toLocaleString('id-ID')}
+                  </span>
+                  {!isReadOnly && (
+                    <button
+                      type="button"
+                      onClick={handleDeleteAdditionalCost}
+                      disabled={isSavingAdditionalCost}
+                      aria-label="Hapus biaya tambahan khusus"
+                      title="Hapus biaya tambahan"
+                      className="p-1 text-amber-700 transition hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
               </div>
             )}
           </div>
@@ -364,10 +487,13 @@ export const ItemDiagnosisForm: React.FC<ItemDiagnosisFormProps> = ({
             <button
               type="button"
               onClick={handleApplyAdditionalCost}
+              disabled={isSavingAdditionalCost}
               className="bg-slate-900 hover:bg-slate-800 text-white px-3 py-1.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1 transition cursor-pointer shadow-2xs shrink-0"
             >
-              <Save className="w-3 h-3" />
-              <span>Simpan</span>
+              {isSavingAdditionalCost
+                ? <Loader2 className="w-3 h-3 animate-spin" />
+                : <Save className="w-3 h-3" />}
+              <span>{isSavingAdditionalCost ? 'Menyimpan...' : 'Simpan'}</span>
             </button>
           )}
         </div>

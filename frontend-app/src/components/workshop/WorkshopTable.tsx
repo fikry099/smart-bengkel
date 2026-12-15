@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, MessageCircle } from 'lucide-react';
 import { getWorkshopActionLabel, getWorkshopStatusLabel } from './workshopStages';
 
 interface TableProps {
@@ -7,9 +7,10 @@ interface TableProps {
   loading: boolean;
   onSelectOrder: (order: any) => void;
   onPrimaryAction: (order: any) => void;
+  onReminder?: (order: any) => void;
 }
 
-export const WorkshopTable: React.FC<TableProps> = ({ orders, loading, onSelectOrder, onPrimaryAction }) => {
+export const WorkshopTable: React.FC<TableProps> = ({ orders, loading, onSelectOrder, onPrimaryAction, onReminder }) => {
   const calculateEstimatedCost = (item: any): number => {
     const directTotal =
       item.total_amount ??
@@ -141,17 +142,33 @@ export const WorkshopTable: React.FC<TableProps> = ({ orders, loading, onSelectO
 
                   {/* Aksi Button Direct */}
                   <td className="py-3.5 px-4 text-center">
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onPrimaryAction(item);
-                      }}
-                      className="inline-flex items-center gap-1.5 bg-red-600 hover:bg-red-700 text-white font-bold px-3 py-1.5 rounded-xl text-[11px] transition shadow-xs group-hover:scale-105 cursor-pointer"
-                    >
-                      <span>{getWorkshopActionLabel(item.status)}</span>
-                      <ArrowRight className="w-3.5 h-3.5" />
-                    </button>
+                    {onReminder ? (
+                      <button
+                        type="button"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          onReminder(item);
+                        }}
+                        disabled={!item.customer?.whatsapp_number && !item.whatsapp_number}
+                        title={!item.customer?.whatsapp_number && !item.whatsapp_number ? 'Nomor WhatsApp pelanggan belum tersedia' : 'Buka draf pengingat di WhatsApp'}
+                        className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3 py-1.5 rounded-xl text-[11px] transition shadow-xs disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+                      >
+                        <MessageCircle className="w-3.5 h-3.5" />
+                        <span>Buka Draf WA</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onPrimaryAction(item);
+                        }}
+                        className="inline-flex items-center gap-1.5 bg-red-600 hover:bg-red-700 text-white font-bold px-3 py-1.5 rounded-xl text-[11px] transition shadow-xs group-hover:scale-105 cursor-pointer"
+                      >
+                        <span>{getWorkshopActionLabel(item.status)}</span>
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </td>
                 </tr>
               );

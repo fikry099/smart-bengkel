@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Customer;
 use App\Models\ServiceOrder;
 use App\Models\User;
+use App\Models\Vehicle;
 use App\Support\WhatsAppNumber;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
@@ -69,6 +70,13 @@ class CustomerPhoneFlowTest extends TestCase
             'name' => 'Pelanggan',
             'whatsapp_number' => '08123456789',
         ]);
+        Vehicle::create([
+            'customer_id' => $customer->id,
+            'plate_number' => 'AB 1234 CD',
+            'brand_model' => 'Mobil Lama',
+            'year' => 2018,
+            'transmission' => 'MT',
+        ]);
         Sanctum::actingAs(User::factory()->create());
 
         $response = $this->postJson('/api/reception/check-in', [
@@ -76,12 +84,53 @@ class CustomerPhoneFlowTest extends TestCase
             'customer_name' => 'Pelanggan',
             'whatsapp_number' => '+62 812-3456-789',
             'vehicle_brand_model' => 'Mobil',
+            'vehicle_year' => 2020,
+            'transmission' => 'AT',
             'initial_complaint' => 'Mesin bergetar',
             'queue_type' => 'onsite',
         ])->assertCreated();
 
         $this->assertSame($customer->id, $response->json('order.customer_id'));
+        $this->assertSame('P-'.str_pad((string) $customer->id, 6, '0', STR_PAD_LEFT), $response->json('order.customer.customer_code'));
         $this->assertSame('628123456789', $customer->fresh()->whatsapp_number);
         $this->assertDatabaseCount('customers', 1);
+        $this->assertDatabaseHas('vehicles', [
+            'plate_number' => 'AB 1234 CD',
+            'year' => 2020,
+            'transmission' => 'AT',
+        ]);
+    }
+
+    public function test_check_in_generates_unique_customer_codes(): void
+    {
+        Sanctum::actingAs(User::factory()->create());
+
+        $first = $this->postJson('/api/reception/check-in', [
+            'plate_number' => 'AB 1234 CD',
+            'customer_name' => 'Pelanggan Satu',
+            'whatsapp_number' => '08123456789',
+            'vehicle_brand_model' => 'Mobil Satu',
+            'vehicle_year' => 2020,
+            'transmission' => 'AT',
+            'initial_complaint' => 'Mesin bergetar',
+            'queue_type' => 'onsite',
+        ])->assertCreated();
+
+        $second = $this->postJson('/api/reception/check-in', [
+            'plate_number' => 'AB 5678 EF',
+            'customer_name' => 'Pelanggan Dua',
+            'whatsapp_number' => '08129876543',
+            'vehicle_brand_model' => 'Mobil Dua',
+            'vehicle_year' => 2022,
+            'transmission' => 'CVT',
+            'initial_complaint' => 'Rem berbunyi',
+            'queue_type' => 'onsite',
+        ])->assertCreated();
+
+        $this->assertMatchesRegularExpression('/^P-\d+$/', $first->json('order.customer.customer_code'));
+        $this->assertNotSame(
+            $first->json('order.customer.customer_code'),
+            $second->json('order.customer.customer_code')
+        );
     }
 }

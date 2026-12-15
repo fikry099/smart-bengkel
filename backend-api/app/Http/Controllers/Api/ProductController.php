@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\OrderItem;
 use App\Models\Product;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Support\Facades\DB;
@@ -13,9 +14,59 @@ class ProductController extends Controller
 {
     public function index(Request $request)
     {
-        $query = Product::with('category');
+        $dashboardSummary = $request->boolean('dashboard');
+        $query = $dashboardSummary ? Product::query() : Product::with('category');
 
-        // Pencarian multi-kolom
+        if ($dashboardSummary) {
+            $products = $query->lowStock()
+                ->select(['id', 'name', 'type', 'stock', 'min_stock'])
+                ->orderBy('stock')
+                ->orderBy('name')
+                ->limit(10)
+                ->get();
+        } else {
+            $this->applyIndexFilters($query, $request);
+
+            // Server-Side Pagination (Default 10 per halaman atau sesuai input per_page)
+            $perPage = $request->input('per_page', 10);
+            if ($request->boolean('low_stock')) {
+                $query->orderBy('stock')->orderBy('name');
+            } else {
+                $query->orderBy('name', 'asc');
+            }
+            $products = $query->paginate($perPage);
+        }
+
+        // Agregasi Statistik dalam 1 Query Tunggal
+        $stats = Product::selectRaw("
+            COUNT(*) as total_items,
+            COUNT(CASE WHEN type = 'sparepart' THEN 1 END) as total_sparepart,
+            COUNT(CASE WHEN type = 'service' THEN 1 END) as total_service,
+            COUNT(CASE WHEN type = 'sparepart' AND stock <= COALESCE(min_stock, 0) THEN 1 END) as low_stock_count
+        ")->first();
+
+        $response = [
+            'status' => 'success',
+            'stats' => $stats,
+            'products' => $dashboardSummary ? $products : $products->items(),
+        ];
+
+        if (! $dashboardSummary) {
+            $response['pagination'] = [
+                'current_page' => $products->currentPage(),
+                'last_page' => $products->lastPage(),
+                'per_page' => $products->perPage(),
+                'total' => $products->total(),
+                'from' => $products->firstItem(),
+                'to' => $products->lastItem(),
+            ];
+        }
+
+        return response()->json($response);
+    }
+
+    private function applyIndexFilters(Builder $query, Request $request): void
+    {
         if ($request->filled('search')) {
             $search = strtolower($request->search);
             $query->where(function($q) use ($search) {
@@ -32,6 +83,10 @@ class ProductController extends Controller
             $query->where('type', $request->type);
         }
 
+        if ($request->boolean('low_stock')) {
+            $query->lowStock();
+        }
+
         if ($request->filled('category_id')) {
             $query->where('category_id', $request->category_id);
         }
@@ -39,32 +94,6 @@ class ProductController extends Controller
         if ($request->has('is_fast_moving')) {
             $query->where('is_fast_moving', filter_var($request->is_fast_moving, FILTER_VALIDATE_BOOLEAN));
         }
-
-        // Server-Side Pagination (Default 10 per halaman atau sesuai input per_page)
-        $perPage = $request->input('per_page', 10);
-        $products = $query->orderBy('name', 'asc')->paginate($perPage);
-
-        // Agregasi Statistik dalam 1 Query Tunggal
-        $stats = Product::selectRaw("
-            COUNT(*) as total_items,
-            COUNT(CASE WHEN type = 'sparepart' THEN 1 END) as total_sparepart,
-            COUNT(CASE WHEN type = 'service' THEN 1 END) as total_service,
-            COUNT(CASE WHEN type = 'sparepart' AND stock <= COALESCE(min_stock, 0) THEN 1 END) as low_stock_count
-        ")->first();
-
-        return response()->json([
-            'status'   => 'success',
-            'stats'    => $stats,
-            'products' => $products->items(),
-            'pagination' => [
-                'current_page' => $products->currentPage(),
-                'last_page'    => $products->lastPage(),
-                'per_page'     => $products->perPage(),
-                'total'        => $products->total(),
-                'from'         => $products->firstItem(),
-                'to'           => $products->lastItem(),
-            ],
-        ]);
     }
 
     public function store(Request $request)

@@ -25,6 +25,7 @@ import { PaymentPage } from '../pages/admin/workshop/PaymentPage';
 import { HistoryPage } from '../pages/admin/history/page';
 import { InventoryPage as AdminInventoryPage } from '../pages/admin/inventory/page';
 import { SalesPage as AdminSalesPage } from '../pages/admin/sales/page';
+import { SalesHistoryPage as AdminSalesHistoryPage } from '../pages/admin/sales/history/page';
 import { FinancePage as AdminFinancePage } from '../pages/admin/finance/page';
 
 const LegacyWorkshopHistoryRedirect: React.FC = () => {
@@ -100,6 +101,7 @@ export const AppRoutes: React.FC = () => {
           <Route path="workshop/:id/payment" element={<PaymentPage />} />
           <Route path="workshop/:id" element={<WorkshopDetailPage />} />
           <Route path="inventory" element={<AdminInventoryPage />} />
+          <Route path="sales/history" element={<AdminSalesHistoryPage />} />
           <Route path="sales" element={<AdminSalesPage />} />
           <Route path="finance" element={<AdminFinancePage />} />
         </Route>

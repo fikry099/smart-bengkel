@@ -33,13 +33,16 @@ class WorkshopInventoryTest extends TestCase
 
         $this->assertSame(3, $sparepart->fresh()->stock);
         $this->assertSame(0, $service->fresh()->stock);
+        $this->assertSame(4500.0, (float) $order->fresh()->total_amount);
         $this->assertDatabaseHas('order_items', [
             'id' => $partItem->id,
             'stock_deducted_quantity' => 2,
+            'subtotal' => 3000,
         ]);
         $this->assertDatabaseHas('order_items', [
             'id' => $serviceItem->id,
             'stock_deducted_quantity' => 0,
+            'subtotal' => 1500,
         ]);
     }
 
@@ -62,6 +65,53 @@ class WorkshopInventoryTest extends TestCase
         $this->assertSame(0, $secondPart->fresh()->stock);
         $this->assertSame('PENDING_ACC', $order->fresh()->status);
         $this->assertSame(0, $firstItem->fresh()->stock_deducted_quantity);
+    }
+
+    public function test_total_uses_the_quantity_approved_by_the_customer(): void
+    {
+        Sanctum::actingAs(User::factory()->create());
+
+        $product = $this->createProduct('PART-APPROVED-QUANTITY', 5);
+        $order = $this->createOrder();
+        $item = $this->addItem($order, $product, 1);
+
+        $this->submitApproval($order, [
+            ['id' => $item->id, 'is_approved' => true, 'quantity' => 3],
+        ])->assertOk();
+
+        $this->assertSame(4500.0, (float) $order->fresh()->total_amount);
+        $this->assertDatabaseHas('order_items', [
+            'id' => $item->id,
+            'quantity' => 3,
+            'subtotal' => 4500,
+        ]);
+    }
+
+    public function test_additional_cost_can_be_removed(): void
+    {
+        Sanctum::actingAs(User::factory()->create());
+
+        $order = $this->createOrder();
+        $order->update([
+            'additional_cost' => 100000,
+            'additional_cost_reason' => 'Pengerjaan rumit',
+            'total_amount' => 100000,
+        ]);
+
+        $this->patchJson("/api/workshop/orders/{$order->id}/additional-cost", [
+            'additional_cost' => 0,
+            'additional_cost_reason' => '',
+        ])
+            ->assertOk()
+            ->assertJsonPath('order.additional_cost_reason', null)
+            ->assertJsonPath('order.total_amount', '0.00');
+
+        $this->assertDatabaseHas('service_orders', [
+            'id' => $order->id,
+            'additional_cost' => 0,
+            'additional_cost_reason' => null,
+            'total_amount' => 0,
+        ]);
     }
 
     public function test_reapproval_deducts_only_the_additional_quantity(): void
@@ -178,6 +228,8 @@ class WorkshopInventoryTest extends TestCase
             'customer_name' => 'Customer',
             'whatsapp_number' => '08123456789',
             'vehicle_brand_model' => 'Test Vehicle',
+            'vehicle_year' => 2020,
+            'transmission' => 'AT',
             'initial_complaint' => 'Test complaint',
             'queue_type' => 'drop_off',
             'initial_items' => [[
@@ -203,6 +255,8 @@ class WorkshopInventoryTest extends TestCase
             'customer_name' => 'Customer',
             'whatsapp_number' => '08123456789',
             'vehicle_brand_model' => 'Test Vehicle',
+            'vehicle_year' => 2020,
+            'transmission' => 'AT',
             'initial_complaint' => 'Test complaint',
             'queue_type' => 'drop_off',
             'initial_items' => [[

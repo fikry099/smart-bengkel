@@ -16,39 +16,63 @@ export const WorkshopPage: React.FC<WorkshopPageProps> = ({ initialStage }) => {
   const [searchParams, setSearchParams] = useSearchParams();
   const searchFromUrl = searchParams.get('search') || '';
   const [serviceOrders, setServiceOrders] = useState<any[]>([]);
+  const [stageCounts, setStageCounts] = useState<Record<string, number> | null>(null);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState(searchFromUrl);
   const activeStage = getWorkshopStage(initialStage || searchParams.get('stage') || 'diagnosis');
   const workflowStages = WORKSHOP_STAGES.filter((stage) => !['all', 'history'].includes(stage.id));
 
   // Ambil data antrean dari backend
-  const fetchWorkshopOrders = useCallback(async () => {
+  const fetchWorkshopOrders = useCallback(async (signal?: AbortSignal) => {
     try {
       setLoading(true);
-      const response = await API.get('/workshop/orders');
+      const response = await API.get('/workshop/orders', {
+        params: { stage: activeStage.id },
+        signal,
+      });
       const orders = response.data?.orders || response.data || [];
       setServiceOrders(Array.isArray(orders) ? orders : []);
+      const counts = response.data?.status_counts;
+      setStageCounts(
+        counts && typeof counts === 'object'
+          ? Object.fromEntries(
+              Object.entries(counts).map(([status, count]) => [status, Number(count) || 0])
+            )
+          : null
+      );
     } catch (err: any) {
-      showToast('error', 'Gagal', 'Gagal mengambil data antrean dari server.');
+      if (!signal?.aborted) {
+        setServiceOrders([]);
+        setStageCounts(null);
+        showToast('error', 'Gagal', 'Gagal mengambil data antrean dari server.');
+      }
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
-  }, []);
+  }, [activeStage.id]);
 
   useEffect(() => {
-    if (activeStage.id !== 'history') {
-      fetchWorkshopOrders();
-    }
+    if (activeStage.id === 'history') return;
+
+    const controller = new AbortController();
+    void fetchWorkshopOrders(controller.signal);
+    return () => controller.abort();
   }, [activeStage.id, fetchWorkshopOrders]);
 
   useEffect(() => {
     setSearch(searchFromUrl);
   }, [searchFromUrl]);
 
-  const getStageCount = (stage: ReturnType<typeof getWorkshopStage>) =>
-    stage.id === 'all'
+  const getStageCount = (stage: ReturnType<typeof getWorkshopStage>) => {
+    if (stageCounts) {
+      const statuses = stage.id === 'all' ? Object.keys(stageCounts) : stage.statuses;
+      return statuses.reduce((count, status) => count + (stageCounts[status] ?? 0), 0);
+    }
+
+    return stage.id === 'all'
       ? serviceOrders.length
       : serviceOrders.filter((order) => stage.statuses.includes(order?.status)).length;
+  };
 
   const filteredOrders = serviceOrders.filter((order) => {
     if (!order) return false;
